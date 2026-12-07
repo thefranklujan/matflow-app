@@ -1,14 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/local-auth";
+import { getPlatformAdminSession } from "@/lib/platform-admin";
 import { claimNominationsForGym, ClaimError } from "@/lib/nomination-claim";
-
-function platformAdmins() {
-  return (process.env.PLATFORM_ADMIN_EMAILS || "matflow@craftedsystems.io,franklujan@gmail.com")
-    .split(",")
-    .map((e) => e.trim().toLowerCase());
-}
 
 /**
  * Founder-only: turn explicitly selected nominations into pending join
@@ -18,8 +12,8 @@ function platformAdmins() {
  * same-name nomination anywhere in the country.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session || !platformAdmins().includes(session.email.trim().toLowerCase())) {
+  const session = await getPlatformAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

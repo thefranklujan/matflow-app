@@ -1,10 +1,12 @@
 export const dynamic = "force-dynamic";
 
+import { requirePlatformAdminPage } from "@/lib/platform-admin";
 import { prisma } from "@/lib/prisma";
 import NominationsClient from "./NominationsClient";
 import { findNominationReviewMatches } from "@/lib/nomination-claim";
 
 export default async function NominationsPage() {
+  await requirePlatformAdminPage();
   const [nominations, activeGyms] = await Promise.all([
     prisma.gymNomination.findMany({
       orderBy: { createdAt: "desc" },

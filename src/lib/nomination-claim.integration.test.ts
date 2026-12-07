@@ -112,11 +112,29 @@ function claimRequest(body: unknown) {
 describe.skipIf(!db)("Packet A — community preservation (real Postgres)", () => {
   beforeAll(async () => {
     await prisma.$queryRaw`SELECT 1`;
-    process.env.PLATFORM_ADMIN_EMAILS = FOUNDER;
+    // Platform authority comes only from Member.isPlatformAdmin on the
+    // session's own member row (audit C1); an email allow-list grants nothing.
+    const hq = await ownerGym(`${RUN} Founder HQ`);
+    const founder = await prisma.member.create({
+      data: {
+        gymId: hq.id,
+        clerkUserId: `${RUN}-founder`,
+        email: FOUNDER,
+        firstName: "Founder",
+        lastName: "Synthetic",
+        isPlatformAdmin: true,
+      },
+    });
+    founderSession = {
+      email: FOUNDER, gymId: hq.id, memberId: founder.id, role: "admin",
+      userId: founder.clerkUserId, name: "Founder", userType: "member",
+    };
   });
 
+  let founderSession: Record<string, unknown>;
+
   beforeEach(() => {
-    mocks.getSession.mockResolvedValue({ email: FOUNDER, gymId: "platform-owner-gym", memberId: "m", role: "admin", userId: "u", name: "Founder" });
+    mocks.getSession.mockResolvedValue(founderSession);
   });
 
   afterAll(async () => {
@@ -236,7 +254,8 @@ describe.skipIf(!db)("Packet A — community preservation (real Postgres)", () =
     const name = `${RUN} Golf BJJ`;
     const c = await community(name, null, null);
     const gym = await ownerGym(name);
-    mocks.getSession.mockResolvedValue({ email: "owner.basic@e2e.matflow.test", gymId: gym.id, memberId: "m", role: "admin", userId: "u", name: "Owner" });
+    const owner = await prisma.member.findFirstOrThrow({ where: { gymId: gym.id, isOwner: true } });
+    mocks.getSession.mockResolvedValue({ email: owner.email, gymId: gym.id, memberId: owner.id, role: "admin", userId: owner.clerkUserId, name: "Owner", userType: "member" });
 
     const res = await claimRoute(claimRequest({ targetGymId: gym.id, nominationIds: [c.nomination.id] }));
     expect(res.status).toBe(403);
