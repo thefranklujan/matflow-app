@@ -80,7 +80,10 @@ export async function addParticipant(input: AddParticipantInput) {
   return prisma.$transaction(async (tx) => {
     await lockMemberCapacity(tx, input.gymId);
     if (email) {
-      const taken = await tx.member.findFirst({ where: { gymId: input.gymId, email }, select: { id: true } });
+      const taken = await tx.member.findFirst({
+        where: { gymId: input.gymId, email: { equals: email, mode: "insensitive" } },
+        select: { id: true },
+      });
       if (taken) throw new RosterError("DUPLICATE_EMAIL", "Someone on your roster already has that email.", 409);
     }
     await assertSeatAvailable(tx, input.gymId);
@@ -108,11 +111,12 @@ export async function addParticipant(input: AddParticipantInput) {
 export async function issueClaimLink(gymId: string, memberId: string, now = new Date()) {
   const member = await prisma.member.findFirst({
     where: { id: memberId, gymId },
-    select: { id: true, gymId: true, clerkUserId: true, studentId: true, isOwner: true, isPlatformAdmin: true, active: true, approved: true },
+    select: { id: true, gymId: true, clerkUserId: true, studentId: true, passwordHash: true, isOwner: true, isPlatformAdmin: true, active: true, approved: true },
   });
   if (!member) throw new RosterError("NOT_FOUND", "Participant not found.", 404);
   if (member.studentId) throw new RosterError("ALREADY_LINKED", "This person already has an app account linked.", 409);
-  if (member.isPlatformAdmin || !member.active || !member.approved || (await isGymOwner(member))) {
+  // A row with its own password is already someone's login: never hand it to another account.
+  if (member.passwordHash || member.isPlatformAdmin || !member.active || !member.approved || (await isGymOwner(member))) {
     throw new RosterError("NOT_CLAIMABLE", "Only an active participant without an app account can get a link.", 409);
   }
 
@@ -156,7 +160,10 @@ export async function claimParticipant(token: string, studentId: string, now = n
   return prisma.$transaction(async (tx) => {
     const member = await tx.member.findUnique({
       where: { claimTokenHash: hash },
-      select: { id: true, gymId: true, email: true, studentId: true, claimTokenExpiresAt: true, active: true, approved: true },
+      select: {
+        id: true, gymId: true, email: true, studentId: true, claimTokenExpiresAt: true, active: true, approved: true,
+        clerkUserId: true, passwordHash: true, isOwner: true, isPlatformAdmin: true,
+      },
     });
     if (!member) throw new RosterError("LINK_INVALID", "This link isn't valid. Ask your academy for a new one.", 404);
     // Serialize with other roster writes for this gym.
@@ -171,6 +178,10 @@ export async function claimParticipant(token: string, studentId: string, now = n
     }
     if (!member.active || !member.approved) {
       throw new RosterError("LINK_INVALID", "This roster entry is no longer active. Ask your academy.", 409);
+    }
+    // Re-check at claim time what issuing checked: the row may have changed since.
+    if (member.passwordHash || member.isPlatformAdmin || (await isGymOwner(member, tx))) {
+      throw new RosterError("LINK_INVALID", "This link can't be used. Ask your academy for a new one.", 409);
     }
 
     const here = await tx.member.findFirst({ where: { gymId: member.gymId, studentId }, select: { id: true } });

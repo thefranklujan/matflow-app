@@ -237,6 +237,39 @@ describe.skipIf(!dbConfigured)("owner adds a participant by name and the student
     expect(await db().member.count({ where: { gymId: gym.id, email: addr } })).toBe(1);
   });
 
+  it("matches an existing mixed-case email on the roster as a duplicate", async () => {
+    const addr = email("mixed");
+    await db().member.create({
+      data: { gymId: gym.id, clerkUserId: `legacy-${randomUUID()}`, email: addr.toUpperCase(), firstName: "Old", lastName: "Case", beltRank: "white", approved: true, active: true },
+    });
+    const dup = await addMember(req("/api/admin/members", { body: { firstName: "New", email: addr } }));
+    expect(dup.status).toBe(409);
+  });
+
+  it("never links a row that already has its own password, even if it changed after the link was made", async () => {
+    const withLogin = await db().member.create({
+      data: { gymId: gym.id, clerkUserId: `local-${randomUUID()}`, email: email("haslogin"), passwordHash: "x", firstName: "Has", lastName: "Login", beltRank: "white", approved: true, active: true },
+    });
+    await expect(issueClaimLink(gym.id, withLogin.id)).rejects.toMatchObject({ code: "NOT_CLAIMABLE" });
+
+    const { id } = await (await addMember(req("/api/admin/members", { body: { firstName: "Later" } }))).json();
+    const { token } = await issueClaimLink(gym.id, id);
+    await db().member.update({ where: { id }, data: { passwordHash: "x" } });
+    const student = await registerStudent({ email: email("later"), password: "Later-Passw0rd!", firstName: "L", lastName: "Ater" });
+    await expect(claimParticipant(token, student.id)).rejects.toMatchObject({ code: "LINK_INVALID" });
+    expect((await db().member.findUniqueOrThrow({ where: { id } })).studentId).toBeNull();
+  });
+
+  it("an owner row marked only by its registration id still counts as a sign-in identity", async () => {
+    const addr = email("markedowner");
+    await db().member.create({
+      data: { gymId: gym.id, clerkUserId: `owner-${randomUUID()}`, email: addr, firstName: "Marked", lastName: "Owner", beltRank: "black", approved: true, active: true },
+    });
+    await expect(
+      registerStudent({ email: addr, password: "Attacker-Passw0rd!", firstName: "X", lastName: "Y" }),
+    ).rejects.toThrow(/already exists/);
+  });
+
   it("an owner's email still cannot be registered as a student", async () => {
     await expect(
       registerStudent({ email: owner.email!, password: "Attacker-Passw0rd!", firstName: "X", lastName: "Y" }),

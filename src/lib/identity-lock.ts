@@ -28,7 +28,17 @@ export async function lockIdentityEmail(tx: Prisma.TransactionClient, email: str
  * a name on a roster, and its person still needs to create an account.
  */
 export const LOGIN_IDENTITY_MEMBER: Prisma.MemberWhereInput = {
-  NOT: { AND: [{ passwordHash: null }, { studentId: null }, { isOwner: false }, { isPlatformAdmin: false }] },
+  NOT: {
+    AND: [
+      { passwordHash: null },
+      { studentId: null },
+      { isOwner: false },
+      { isPlatformAdmin: false },
+      // Owner registration markers count as owners even without the flag (gym-owner.ts).
+      { NOT: { clerkUserId: { startsWith: "owner-" } } },
+      { NOT: { clerkUserId: { startsWith: "demo-owner-" } } },
+    ],
+  },
 };
 
 export async function emailInUse(
