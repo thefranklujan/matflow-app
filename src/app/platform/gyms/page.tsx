@@ -20,7 +20,7 @@ export default async function GymsListPage() {
   });
   const gyms = gymsRaw.map((g) => ({
     ...g,
-    memberCount: g.members.filter((m) => !PLATFORM_ADMIN_EMAILS.includes(m.email.trim().toLowerCase())).length,
+    memberCount: g.members.filter((m) => !PLATFORM_ADMIN_EMAILS.includes((m.email ?? "").trim().toLowerCase())).length,
   }));
 
   return (

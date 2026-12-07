@@ -126,7 +126,7 @@ async function dispatchEmails(args: {
     };
     if (audience !== "all") where.beltRank = audience;
     const members = await prisma.member.findMany({ where, select: { email: true } });
-    emails = Array.from(new Set(members.map((m) => m.email.trim().toLowerCase()).filter(Boolean)));
+    emails = Array.from(new Set(members.map((m) => (m.email ?? "").trim().toLowerCase()).filter(Boolean)));
 
     // Respect global unsubscribes, and record each skip so the owner can see it.
     if (emails.length > 0) {

@@ -5,6 +5,15 @@ import { logActivity } from "@/lib/activity-log";
 import { notifyStreakMilestonesForMembers } from "@/lib/attendance-streak";
 import { MEMBER_SAFE_SELECT } from "@/lib/member-select";
 
+/** The stored instant for an academy-local class day: that date at 00:00 UTC. */
+function classDayStart(raw: unknown): Date | null {
+  // "YYYY-MM-DD", or an ISO timestamp whose date part is used (older callers).
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(raw)) return null;
+  const key = raw.slice(0, 10);
+  const d = new Date(`${key}T00:00:00.000Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== key ? null : d;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { gymId } = await requireOwnerAccess();
@@ -17,20 +26,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "classDate and classType required" }, { status: 400 });
     }
 
-    // Match attendance for the given date (start of day to end of day)
-    const dateStart = new Date(classDate);
-    dateStart.setHours(0, 0, 0, 0);
-    const dateEnd = new Date(classDate);
-    dateEnd.setHours(23, 59, 59, 999);
+    // classDate is the academy-local calendar day (YYYY-MM-DD). Attendance
+    // stores that day at 00:00 UTC (same as student check-in), so match the
+    // UTC day exactly; never the server's own timezone.
+    const day = classDayStart(classDate);
+    if (!day) return NextResponse.json({ error: "classDate must be a date (YYYY-MM-DD)" }, { status: 400 });
 
     const records = await prisma.attendance.findMany({
       where: {
         gymId,
         classType,
-        classDate: {
-          gte: dateStart,
-          lte: dateEnd,
-        },
+        classDate: { gte: day, lt: new Date(day.getTime() + 24 * 60 * 60 * 1000) },
       },
       include: { member: { select: MEMBER_SAFE_SELECT } },
     });
@@ -57,7 +63,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const date = new Date(classDate);
+    const date = classDayStart(classDate);
+    if (!date) return NextResponse.json({ error: "classDate must be a date (YYYY-MM-DD)" }, { status: 400 });
 
     // Only this gym's members: memberIds come from the request body, and
     // Attendance has no Gym FK to stop cross-tenant rows (audit M4).
@@ -93,6 +100,30 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ count: result.count }, { status: 201 });
+  } catch (err) {
+    const entitlement = entitlementErrorBody(err);
+    if (entitlement) return NextResponse.json(entitlement, { status: 402 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+}
+
+/** Undo one check-in (wrong student tapped). Scoped to this academy. */
+export async function DELETE(req: NextRequest) {
+  try {
+    const { gymId } = await requireOwnerAccess();
+    const body = await req.json().catch(() => ({}));
+    const date = classDayStart(body.classDate);
+    const { classType, memberId } = body;
+    if (!date || typeof classType !== "string" || typeof memberId !== "string") {
+      return NextResponse.json({ error: "classDate, classType and memberId required" }, { status: 400 });
+    }
+    const result = await prisma.attendance.deleteMany({
+      where: { gymId, memberId, classType, classDate: date },
+    });
+    if (result.count > 0) {
+      logActivity({ gymId, action: "check_in_removed", targetId: memberId, actorName: "Admin", meta: { classType, classDate: body.classDate } });
+    }
+    return NextResponse.json({ removed: result.count });
   } catch (err) {
     const entitlement = entitlementErrorBody(err);
     if (entitlement) return NextResponse.json(entitlement, { status: 402 });

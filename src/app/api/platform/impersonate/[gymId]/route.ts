@@ -31,7 +31,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ gy
 
   await createSession({
     userId: owner.clerkUserId,
-    email: owner.email,
+    email: owner.email ?? "",
     name: `${owner.firstName} ${owner.lastName}`,
     role: "admin",
     gymId: gym.id,

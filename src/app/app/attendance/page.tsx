@@ -2,6 +2,7 @@ import { requireMember } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { CLASS_TYPES } from "@/lib/constants";
 import AdminAttendanceClient from "./AdminAttendanceClient";
+import { gymLocalNow } from "@/lib/class-window";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,12 @@ export default async function AttendancePage() {
   const isAdmin = orgRole === "org:admin";
 
   if (isAdmin) {
-    return <AdminAttendanceClient />;
+    // Default to today in the academy's timezone, not the browser's UTC date:
+    // a 9 p.m. class in Houston is still today there.
+    const gym = await prisma.gym.findUnique({ where: { id: gymId }, select: { timezone: true } });
+    const l = gymLocalNow(new Date(), gym?.timezone || "America/Chicago");
+    const today = `${l.year}-${String(l.month).padStart(2, "0")}-${String(l.day).padStart(2, "0")}`;
+    return <AdminAttendanceClient initialDate={today} />;
   }
 
   const records = await prisma.attendance.findMany({

@@ -29,11 +29,12 @@ import { PATCH as approveGyms } from "@/app/api/admin/approve-gyms/route";
 import { GET as trialExpiring } from "@/app/api/cron/trial-expiring/route";
 import MemberActions from "@/app/app/members/MemberActions";
 import AdminMembersPage from "@/app/app/members/page";
+import RosterView, { type RosterRow } from "@/app/app/members/RosterView";
 
-type M = { id: string; gymId: string; clerkUserId: string; email: string; firstName: string; lastName: string };
+type M = { id: string; gymId: string; clerkUserId: string; email: string | null; firstName: string; lastName: string };
 async function signIn(m: M, role: "admin" | "member") {
   await createSession({
-    userId: m.clerkUserId, email: m.email, name: `${m.firstName} ${m.lastName}`,
+    userId: m.clerkUserId, email: m.email!, name: `${m.firstName} ${m.lastName}`,
     role, gymId: m.gymId, memberId: m.id, userType: "member",
   });
 }
@@ -153,8 +154,10 @@ describe.skipIf(!dbConfigured)("Owner protection and owner identity", () => {
 
     await signIn(owner, "admin");
     const tree = await AdminMembersPage();
-    const actions = findAll(tree, MemberActions);
-    const byId = new Map(actions.map((a) => [a.props.memberId as string, a.props]));
+    // The server page hands the roster to RosterView, which renders MemberActions
+    // with each row's isOwner.
+    const [roster] = findAll(tree, RosterView);
+    const byId = new Map((roster.props.rows as RosterRow[]).map((r) => [r.id, r]));
     expect(byId.get(owner.id)?.isOwner).toBe(true);
     expect(byId.get(elder.id)?.isOwner).toBeFalsy();
     expect(byId.get(other.id)?.isOwner).toBeFalsy();

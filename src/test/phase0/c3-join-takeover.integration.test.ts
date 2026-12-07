@@ -95,9 +95,9 @@ describe.skipIf(!dbConfigured)("C3: the join link never changes an existing iden
 
   it("an owner's email (Member only, no Student) creates no Student identity", async () => {
     const owner = await makeOwner(otherGym.id, { email: email("owner2"), clerkUserId: `owner-x-${Date.now()}` });
-    const res = await join(req("/api/auth/join", { body: joinBody(owner.email, gym.slug) }));
+    const res = await join(req("/api/auth/join", { body: joinBody(owner.email!, gym.slug) }));
     expect(res.status).toBe(409);
-    expect(await db().student.findUnique({ where: { email: owner.email } })).toBeNull();
+    expect(await db().student.findUnique({ where: { email: owner.email! } })).toBeNull();
     expect(await db().member.count({ where: { email: owner.email } })).toBe(1);
   });
 
@@ -105,7 +105,7 @@ describe.skipIf(!dbConfigured)("C3: the join link never changes an existing iden
     const elsewhere = await makeStudentMember(otherGym.id);
     const a = await (await join(req("/api/auth/join", { body: joinBody(elsewhere.student.email, gym.slug) }))).json();
     const owner = await makeOwner(otherGym.id, { email: email("owner3"), clerkUserId: `owner-y-${Date.now()}` });
-    const b = await (await join(req("/api/auth/join", { body: joinBody(owner.email, gym.slug) }))).json();
+    const b = await (await join(req("/api/auth/join", { body: joinBody(owner.email!, gym.slug) }))).json();
     expect(a).toEqual(b);
     expect(JSON.stringify(a)).not.toContain("P0 Test Gym");
   });

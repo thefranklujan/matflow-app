@@ -28,10 +28,10 @@ import { PUT as updateMember } from "@/app/api/admin/members/[id]/route";
 import { GET as getAttendance, POST as postAttendance } from "@/app/api/admin/attendance/route";
 import { GET as listCompetitions } from "@/app/api/admin/competitions/route";
 
-type M = { id: string; gymId: string; clerkUserId: string; email: string; firstName: string; lastName: string };
+type M = { id: string; gymId: string; clerkUserId: string; email: string | null; firstName: string; lastName: string };
 async function signIn(m: M, role: "admin" | "member") {
   await createSession({
-    userId: m.clerkUserId, email: m.email, name: `${m.firstName} ${m.lastName}`,
+    userId: m.clerkUserId, email: m.email!, name: `${m.firstName} ${m.lastName}`,
     role, gymId: m.gymId, memberId: m.id, userType: "member",
   });
 }
@@ -137,9 +137,8 @@ describe.skipIf(!dbConfigured)("Tenant isolation", () => {
     const updated = await put.json();
     for (const f of SECRET_FIELDS) expect(updated).not.toHaveProperty(f);
 
-    // Same local-time arithmetic as the route, so the row is inside its day window.
-    const at = new Date("2026-01-20");
-    at.setHours(12, 0, 0, 0);
+    // Attendance stores the academy-local class day at 00:00 UTC.
+    const at = new Date("2026-01-20T00:00:00.000Z");
     await db().attendance.create({ data: { gymId: memberA.gymId, memberId: memberA.id, classType: "Gi", locationSlug: "main", classDate: at } });
     const get = await getAttendance(req("/api/admin/attendance?classDate=2026-01-20&classType=Gi"));
     const records = (await get.json()) as { member: Record<string, unknown> }[];
@@ -167,7 +166,9 @@ describe.skipIf(!dbConfigured)("Tenant isolation", () => {
     const res = await postAttendance(req("/api/admin/attendance", { body: { classDate, classType: "No-Gi", memberIds: [memberA.id, memberB.id] } }));
     expect(res.status).toBe(201);
     expect((await res.json()).count).toBe(1);
-    expect(await db().attendance.count({ where: { memberId: memberB.id, classDate: new Date(classDate) } })).toBe(0);
-    expect(await db().attendance.count({ where: { memberId: memberA.id, classDate: new Date(classDate) } })).toBe(1);
+    // A timestamp is stored as its class day (00:00 UTC).
+    const day = new Date("2026-01-15T00:00:00.000Z");
+    expect(await db().attendance.count({ where: { memberId: memberB.id, classDate: day } })).toBe(0);
+    expect(await db().attendance.count({ where: { memberId: memberA.id, classDate: day } })).toBe(1);
   });
 });

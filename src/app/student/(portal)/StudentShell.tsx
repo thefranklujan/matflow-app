@@ -150,7 +150,7 @@ export default function StudentShell({
                       {badge > 0 && (
                         <span className={cn(
                           "shrink-0 h-5 min-w-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center leading-none",
-                          isActive ? "bg-white text-[#ef4444]" : "bg-red-500 text-white"
+                          isActive ? "bg-white text-red-700" : "bg-red-700 text-white"
                         )}>
                           {badge > 99 ? "99+" : badge}
                         </span>

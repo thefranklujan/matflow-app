@@ -161,7 +161,8 @@ model Member {
   id                  String               @id @default(cuid())
   gymId               String
   clerkUserId         String
-  email               String
+  /// Optional: an owner can add a participant by name only. Never invented.
+  email               String?
   firstName           String
   lastName            String
   phone               String?
@@ -179,6 +180,10 @@ model Member {
   /// The academy owner. Set at registration and, for rows that predate the
   /// "owner-" clerkUserId marker, only by the reviewed backfill. Never by age.
   isOwner             Boolean              @default(false)
+  /// Personal claim link for a roster entry with no app account yet. Only the
+  /// SHA-256 of the token is stored; the owner sees the link once.
+  claimTokenHash      String?              @unique
+  claimTokenExpiresAt DateTime?
   checkinCode         String?
   locationSlug        String?
   createdAt           DateTime             @default(now())

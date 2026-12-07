@@ -72,7 +72,7 @@ describe.skipIf(!dbConfigured)("Codex round 3, finding 1: leave-gym enforces eli
       const studentCookie = jar.get("matflow-session")!;
       jar.clear();
       await createSession({
-        userId: owner.clerkUserId, email: owner.email, name: "Olive Owner", role: "admin",
+        userId: owner.clerkUserId, email: owner.email!, name: "Olive Owner", role: "admin",
         gymId: gym.id, memberId: owner.id, userType: "member",
       });
       const put = await updateMember(req(`/api/admin/members/${member.id}`, { method: "PUT", body: { active: false } }), params({ id: member.id }));

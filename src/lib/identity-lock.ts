@@ -22,11 +22,27 @@ export async function lockIdentityEmail(tx: Prisma.TransactionClient, email: str
 }
 
 /** True when a Student or any Member row (any gym) already uses the address. */
-export async function emailInUse(tx: Tx, email: string): Promise<boolean> {
+/**
+ * A Member row that is a sign-in identity. A roster entry an academy added by
+ * hand (no password, no linked student, not owner or staff) is not one: it is
+ * a name on a roster, and its person still needs to create an account.
+ */
+export const LOGIN_IDENTITY_MEMBER: Prisma.MemberWhereInput = {
+  NOT: { AND: [{ passwordHash: null }, { studentId: null }, { isOwner: false }, { isPlatformAdmin: false }] },
+};
+
+export async function emailInUse(
+  tx: Tx,
+  email: string,
+  opts: { ignoreRosterOnly?: boolean } = {},
+): Promise<boolean> {
   const insensitive = { equals: normalizeEmail(email), mode: "insensitive" as const };
   const [student, member] = await Promise.all([
     tx.student.findFirst({ where: { email: insensitive }, select: { id: true } }),
-    tx.member.findFirst({ where: { email: insensitive }, select: { id: true } }),
+    tx.member.findFirst({
+      where: opts.ignoreRosterOnly ? { email: insensitive, ...LOGIN_IDENTITY_MEMBER } : { email: insensitive },
+      select: { id: true },
+    }),
   ]);
   return !!student || !!member;
 }

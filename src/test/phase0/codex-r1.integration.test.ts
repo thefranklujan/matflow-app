@@ -34,10 +34,10 @@ import { GET as getWaiver, POST as signWaiver } from "@/app/api/members/waiver/r
 import StudentWaiverPage from "@/app/student/(portal)/waiver/page";
 import WaiverSignForm from "@/components/WaiverSignForm";
 
-type M = { id: string; gymId: string; clerkUserId: string; email: string; firstName: string; lastName: string };
+type M = { id: string; gymId: string; clerkUserId: string; email: string | null; firstName: string; lastName: string };
 async function signIn(m: M, role: "admin" | "member") {
   await createSession({
-    userId: m.clerkUserId, email: m.email, name: `${m.firstName} ${m.lastName}`,
+    userId: m.clerkUserId, email: m.email!, name: `${m.firstName} ${m.lastName}`,
     role, gymId: m.gymId, memberId: m.id, userType: "member",
   });
 }
@@ -108,14 +108,14 @@ describe.skipIf(!dbConfigured)("Codex round 1, finding 3: recovery and login agr
     const gym = await makeGym();
     const owner = await makeOwner(gym.id);
     // C1-era shadow: a Student registered with the owner's address and an attacker password.
-    await db().student.create({ data: { email: owner.email, firstName: "Sha", lastName: "Dow", passwordHash: await bcrypt.hash("attacker-password", 4) } });
+    await db().student.create({ data: { email: owner.email!, firstName: "Sha", lastName: "Dow", passwordHash: await bcrypt.hash("attacker-password", 4) } });
 
-    const res = await resetVia(owner.email, "Owner-New-Passw0rd");
+    const res = await resetVia(owner.email!, "Owner-New-Passw0rd");
     expect(res.status).toBe(200);
 
     const ownerRow = await db().member.findUnique({ where: { id: owner.id } });
     expect(await bcrypt.compare("Owner-New-Passw0rd", ownerRow!.passwordHash!)).toBe(true);
-    const shadow = await db().student.findUnique({ where: { email: owner.email } });
+    const shadow = await db().student.findUnique({ where: { email: owner.email! } });
     expect(await bcrypt.compare("attacker-password", shadow!.passwordHash)).toBe(false);
 
     // Both identities now share the password, and they are unrelated: login
@@ -129,7 +129,7 @@ describe.skipIf(!dbConfigured)("Codex round 1, finding 3: recovery and login agr
   it("without a reset, the owner's own password still opens only the owner identity", async () => {
     const gym = await makeGym();
     const owner = await makeOwner(gym.id);
-    await db().student.create({ data: { email: owner.email, firstName: "Sha", lastName: "Dow", passwordHash: await bcrypt.hash("attacker-password", 4) } });
+    await db().student.create({ data: { email: owner.email!, firstName: "Sha", lastName: "Dow", passwordHash: await bcrypt.hash("attacker-password", 4) } });
     await login(req("/api/auth/login", { body: { email: owner.email, password: PASSWORD } }));
     expect(sessionClaims()).toMatchObject({ memberId: owner.id, role: "admin", userType: "member" });
     jar.clear();

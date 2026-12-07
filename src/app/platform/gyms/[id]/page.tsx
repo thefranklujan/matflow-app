@@ -28,7 +28,7 @@ export default async function GymDetailPage({ params }: { params: Promise<{ id: 
   if (!gym) notFound();
 
   // Hide platform admins from member listing/counts
-  gym.members = gym.members.filter((m) => !isPlatformAdmin(m.email));
+  gym.members = gym.members.filter((m) => !isPlatformAdmin(m.email ?? ""));
 
   const owner = gym.members[0];
   const totalRevenue = await prisma.order.aggregate({
@@ -77,7 +77,7 @@ export default async function GymDetailPage({ params }: { params: Promise<{ id: 
           >
             View Kiosk
           </Link>
-          {owner && <ImpersonateButton gymId={gym.id} ownerEmail={owner.email} />}
+          {owner && <ImpersonateButton gymId={gym.id} ownerEmail={owner.email ?? ""} />}
         </div>
       </div>
 

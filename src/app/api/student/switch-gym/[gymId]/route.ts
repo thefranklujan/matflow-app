@@ -22,7 +22,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ gy
   // Keep student session but refresh gym context. Students stay in /student.
   await createSession({
     userId: session.userId,
-    email: member.email,
+    email: member.email ?? session.email,
     name: `${member.firstName} ${member.lastName}`,
     role: "member",
     gymId: member.gymId,

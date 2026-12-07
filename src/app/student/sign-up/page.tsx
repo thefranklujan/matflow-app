@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { nextFromLocation } from "@/lib/safe-next";
 
 export default function StudentSignUpPage() {
   const router = useRouter();
@@ -34,7 +35,7 @@ export default function StudentSignUpPage() {
 
       try { await (window as unknown as { __matflowStashNativeAuth?: () => Promise<void> }).__matflowStashNativeAuth?.(); } catch {}
 
-      router.push("/student");
+      router.push(nextFromLocation() ?? "/student");
     } catch {
       setError("Something went wrong");
       setLoading(false);

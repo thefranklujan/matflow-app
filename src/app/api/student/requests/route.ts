@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   // Email the gym owner (registration marker, not the oldest row: the oldest
   // row can be a student, who would then see the requester's name).
   const owner = await findGymOwner(gymId);
-  if (owner) {
+  if (owner?.email) {
     sendJoinRequestSubmittedToAdmin(
       owner.email,
       `${request.student.firstName} ${request.student.lastName}`,
