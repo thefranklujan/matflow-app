@@ -27,6 +27,7 @@ export async function isPlatformAdminSession(session: SessionUser | null): Promi
   });
   return (
     !!member?.isPlatformAdmin &&
+    !!member.email &&
     member.email.trim().toLowerCase() === (session.email ?? "").trim().toLowerCase()
   );
 }
@@ -86,7 +87,7 @@ export async function restoreImpersonator(): Promise<ExitResult> {
 
   await createSession({
     userId: admin.clerkUserId,
-    email: admin.email,
+    email: admin.email ?? "",
     name: `${admin.firstName} ${admin.lastName}`,
     role: (await isGymOwner(admin)) ? "admin" : "member",
     gymId: admin.gymId,

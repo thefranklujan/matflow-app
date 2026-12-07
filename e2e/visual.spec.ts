@@ -39,6 +39,7 @@ const SHOTS: { name: string; path: string; role: string | null; tablet?: boolean
 function dynamicMasks(page: import("@playwright/test").Page) {
   return [
     page.locator("time"),
+    page.locator('input[type="date"]'),
     page.getByText(/\d{1,2}:\d{2}\s*(AM|PM)?/i),
     page.getByText(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}/),
     page.getByText(/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/i),

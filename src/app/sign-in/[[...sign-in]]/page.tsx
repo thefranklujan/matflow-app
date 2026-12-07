@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { nextFromLocation } from "@/lib/safe-next";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -39,7 +40,8 @@ export default function SignInPage() {
       }).Capacitor?.isNativePlatform?.() || false;
 
       if (data.isStudent) {
-        router.push("/student");
+        // A personal claim link sent them here; take them back to it.
+        router.push(nextFromLocation() ?? "/student");
       } else if (isNative) {
         // Gym owner on the iOS shell: gym management is web only per
         // App Store 3.1.1 (no in app access to subscription-backed

@@ -121,7 +121,7 @@ describe.skipIf(!dbConfigured)("Codex round 2, finding 2: one address, one ident
     const gym = await makeGym();
     const owner = await makeOwner(gym.id);
     // Pre-hotfix collision: the student's address was used to register an academy.
-    await db().student.create({ data: { email: owner.email, firstName: "Real", lastName: "Student", passwordHash: await bcrypt.hash(PASSWORD, 4) } });
+    await db().student.create({ data: { email: owner.email!, firstName: "Real", lastName: "Student", passwordHash: await bcrypt.hash(PASSWORD, 4) } });
     const res = await login(req("/api/auth/login", { body: { email: owner.email, password: PASSWORD } }));
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("AMBIGUOUS_IDENTITY");

@@ -40,7 +40,8 @@ export async function identitiesForEmail(
       orderBy: { createdAt: "asc" },
     }),
   ]);
-  return { student, members };
+  // The email filter never matches a name-only participant (null email).
+  return { student, members: members.filter((m): m is typeof m & { email: string } => m.email !== null) };
 }
 
 /** True when at least one identity can sign in with a password today. */

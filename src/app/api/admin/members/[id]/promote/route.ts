@@ -46,7 +46,8 @@ export async function POST(
     });
 
     const gym = await prisma.gym.findUnique({ where: { id: gymId }, select: { name: true } });
-    sendBeltPromotion(existing.email, `${existing.firstName} ${existing.lastName}`, beltRank, stripes, gym?.name || "Your Gym");
+    // A participant added by name only has no email to send to.
+    if (existing.email) sendBeltPromotion(existing.email, `${existing.firstName} ${existing.lastName}`, beltRank, stripes, gym?.name || "Your Gym");
     notify({
       externalIds: [
         existing.clerkUserId,

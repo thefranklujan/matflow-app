@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { JWT_SECRET } from "@/lib/jwt-secret";
 import { lockMemberCapacity, assertSeatAvailable } from "@/lib/member-capacity";
 import { isGymOwner, hasOwnerMarker } from "@/lib/gym-owner";
-import { lockIdentityEmail, emailInUse } from "@/lib/identity-lock";
+import { lockIdentityEmail, emailInUse, LOGIN_IDENTITY_MEMBER } from "@/lib/identity-lock";
 
 const COOKIE_NAME = "matflow-session";
 
@@ -319,8 +319,13 @@ export async function joinGymAsStudent(
       ? null
       : await tx.member.findFirst({
           where: { gymId: gym.id, email: { equals: student.email, mode: "insensitive" } },
-          select: { id: true },
+          select: { id: true, active: true, approved: true, studentId: true },
         });
+    // The academy added this address to its roster by hand. That is not proof
+    // it is this person: only the academy's personal link may connect them.
+    if (sameAddress && sameAddress.active && sameAddress.approved && !sameAddress.studentId) {
+      throw new Error(`${gym.name} already has you on its roster. Ask them for your personal link to connect your account.`);
+    }
     // A membership the owner deactivated or un-approved stays that way: only
     // the owner can change it (PUT /api/admin/members/[id]). The same goes for
     // any other row at this academy on the student's address.
@@ -363,17 +368,19 @@ export async function registerStudent(data: {
   const insensitive = { equals: emailLower, mode: "insensitive" as const };
   // A Member-only identity (owners, staff, platform admins) also blocks a new
   // Student with the same email: otherwise anyone could register an owner's
-  // or a platform admin's address as their own (audit C1).
+  // or a platform admin's address as their own (audit C1). A roster entry an
+  // academy added by hand is not an identity: its person may still sign up,
+  // then connect through the academy's personal link.
   const [existing, existingMember] = await Promise.all([
     prisma.student.findFirst({ where: { email: insensitive }, select: { id: true } }),
-    prisma.member.findFirst({ where: { email: insensitive }, select: { id: true } }),
+    prisma.member.findFirst({ where: { email: insensitive, ...LOGIN_IDENTITY_MEMBER }, select: { id: true } }),
   ]);
   if (existing || existingMember) throw new Error("An account with this email already exists");
 
   const passwordHash = await bcrypt.hash(data.password, 10);
   const student = await prisma.$transaction(async (tx) => {
     await lockIdentityEmail(tx, emailLower);
-    if (await emailInUse(tx, emailLower)) throw new Error("An account with this email already exists");
+    if (await emailInUse(tx, emailLower, { ignoreRosterOnly: true })) throw new Error("An account with this email already exists");
     return tx.student.create({
       data: {
         email: emailLower,
@@ -493,7 +500,7 @@ export async function authenticateUser(
 
   return {
     userId: member.clerkUserId,
-    email: member.email,
+    email: member.email ?? "",
     name: `${member.firstName} ${member.lastName}`,
     role: isAdmin ? "admin" : "member",
     gymId: member.gymId,

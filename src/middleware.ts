@@ -5,7 +5,7 @@ import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 // check-in codes are issued (both answer 404). /api/cron is public because
 // Vercel Cron sends no cookie; every cron route checks CRON_SECRET itself and
 // refuses when it is unset.
-const publicPaths = ["/", "/sign-in", "/sign-up", "/join", "/dropin", "/student/sign-up", "/onboarding", "/api/onboarding", "/privacy", "/support", "/forgot-password", "/reset-password", "/app-store", "/app-store-ipad", "/native-web-only", "/api/auth", "/api/webhooks", "/api/leads", "/api/dropin", "/api/track", "/api/unsubscribe", "/unsubscribe", "/api/cron"];
+const publicPaths = ["/", "/sign-in", "/sign-up", "/join", "/claim", "/dropin", "/student/sign-up", "/onboarding", "/api/onboarding", "/privacy", "/support", "/forgot-password", "/reset-password", "/app-store", "/app-store-ipad", "/native-web-only", "/api/auth", "/api/webhooks", "/api/leads", "/api/dropin", "/api/track", "/api/unsubscribe", "/unsubscribe", "/api/cron"];
 
 // Commerce is not sold and takes no money (owner-features finding 7): every
 // owner and storefront commerce page sends the visitor to /app.

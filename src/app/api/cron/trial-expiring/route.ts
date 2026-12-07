@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
 
     const daysLeft = Math.ceil((gym.trialEndsAt!.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     // Awaited: an un-awaited send can be dropped when the function freezes.
+    if (!admin.email) continue;
     await sendTrialExpiring(admin.email, `${admin.firstName} ${admin.lastName}`, daysLeft);
     sent++;
   }

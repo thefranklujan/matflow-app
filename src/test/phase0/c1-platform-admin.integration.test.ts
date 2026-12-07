@@ -31,10 +31,10 @@ import StudentsPage from "@/app/platform/students/page";
 import GymsListPage from "@/app/platform/gyms/page";
 import PlatformDashboard from "@/app/platform/page";
 
-type M = { id: string; gymId: string; clerkUserId: string; email: string; firstName: string; lastName: string };
+type M = { id: string; gymId: string; clerkUserId: string; email: string | null; firstName: string; lastName: string };
 async function signInMember(m: M, role: "admin" | "member" = "member") {
   await createSession({
-    userId: m.clerkUserId, email: m.email, name: `${m.firstName} ${m.lastName}`,
+    userId: m.clerkUserId, email: m.email!, name: `${m.firstName} ${m.lastName}`,
     role, gymId: m.gymId, memberId: m.id, userType: "member",
   });
 }
@@ -104,7 +104,7 @@ describe.skipIf(!dbConfigured)("C1: platform admin is a server-side flag, never 
   it("a pre-hotfix token shape (no userType) naming a flagged member is not a platform session", async () => {
     // The old exit/impersonate routes minted exactly this for any email a cookie named.
     await createSession({
-      userId: flagged.clerkUserId, email: flagged.email, name: "Fran Staff",
+      userId: flagged.clerkUserId, email: flagged.email!, name: "Fran Staff",
       role: "admin", gymId: flagged.gymId, memberId: flagged.id,
     });
     expect((await (await sessionRoute()).json()).isPlatformAdmin).toBe(false);

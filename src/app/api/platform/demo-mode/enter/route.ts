@@ -71,7 +71,7 @@ export async function POST() {
 
   await createSession({
     userId: owner.clerkUserId,
-    email: owner.email,
+    email: owner.email ?? "",
     name: `${owner.firstName} ${owner.lastName}`,
     role: "admin",
     gymId: gym.id,

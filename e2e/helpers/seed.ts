@@ -205,6 +205,9 @@ export async function seed() {
   await prisma.instructor.deleteMany({ where: { gymId: { in: gymIds } } });
   await prisma.joinRequest.deleteMany({ where: { gymId: { in: gymIds } } });
   await prisma.trainingSession.deleteMany({ where: { studentId: { in: [studentMember.id, studentSolo.id] } } });
+  // The first-class spec adds students by hand ("roster-" ids); remove them so
+  // roster counts and screenshots do not depend on which specs ran before.
+  await prisma.member.deleteMany({ where: { gymId: { in: gymIds }, clerkUserId: { startsWith: "roster-" } } });
 
   // ---- Schedules ------------------------------------------------------------
   const { dayOfWeek, minutes, midnightUtc } = chicagoNow();

@@ -21,7 +21,7 @@ import { POST as exitStudent } from "@/app/api/platform/impersonate-student/exit
 import { POST as enterDemo } from "@/app/api/platform/demo-mode/enter/route";
 import { POST as exitDemo } from "@/app/api/platform/demo-mode/exit/route";
 
-type M = { id: string; gymId: string; clerkUserId: string; email: string; firstName: string; lastName: string };
+type M = { id: string; gymId: string; clerkUserId: string; email: string | null; firstName: string; lastName: string };
 async function signInMember(m: M, extra: Record<string, unknown> = {}) {
   await createSession({
     userId: m.clerkUserId, email: m.email, name: `${m.firstName} ${m.lastName}`,
@@ -65,7 +65,7 @@ describe.skipIf(!dbConfigured)("C2: impersonation exit restores from a signed cl
   for (const { name, exit, cookie } of EXITS) {
     it(`${name}: a junk session cookie plus an origin cookie mints nothing`, async () => {
       jar.set("matflow-session", "x");
-      jar.set(cookie, owner.email);
+      jar.set(cookie, owner.email!);
       const res = await exit();
       expect(res.status).toBe(401);
       expect(sessionClaims()).toBeNull();
@@ -73,7 +73,7 @@ describe.skipIf(!dbConfigured)("C2: impersonation exit restores from a signed cl
 
     it(`${name}: a real non-impersonating session cannot use an origin cookie to become someone else`, async () => {
       await signInMember(plainMember);
-      jar.set(cookie, owner.email);
+      jar.set(cookie, owner.email!);
       const res = await exit();
       expect(res.status).toBeGreaterThanOrEqual(400);
       expect(sessionClaims()?.memberId).toBe(plainMember.id);
@@ -96,7 +96,7 @@ describe.skipIf(!dbConfigured)("C2: impersonation exit restores from a signed cl
     expect(jar.has("view_gym_origin")).toBe(false);
 
     // A swapped origin cookie must not influence who is restored.
-    jar.set("view_gym_origin", plainMember.email);
+    jar.set("view_gym_origin", plainMember.email!);
     const res = await exitGym();
     expect(res.status).toBe(200);
     const claims = sessionClaims();
