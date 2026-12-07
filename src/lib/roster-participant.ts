@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { lockMemberCapacity, assertSeatAvailable } from "@/lib/member-capacity";
 import { BELT_RANKS } from "@/lib/constants";
-import { isGymOwner } from "@/lib/gym-owner";
+import { isGymOwner, hasOwnerMarker } from "@/lib/gym-owner";
 
 export const CLAIM_LINK_DAYS = 14;
 const NAME_MAX = 60;
@@ -116,7 +116,7 @@ export async function issueClaimLink(gymId: string, memberId: string, now = new 
   if (!member) throw new RosterError("NOT_FOUND", "Participant not found.", 404);
   if (member.studentId) throw new RosterError("ALREADY_LINKED", "This person already has an app account linked.", 409);
   // A row with its own password is already someone's login: never hand it to another account.
-  if (member.passwordHash || member.isPlatformAdmin || !member.active || !member.approved || (await isGymOwner(member))) {
+  if (member.passwordHash || member.isPlatformAdmin || member.isOwner || hasOwnerMarker(member.clerkUserId) || !member.active || !member.approved || (await isGymOwner(member))) {
     throw new RosterError("NOT_CLAIMABLE", "Only an active participant without an app account can get a link.", 409);
   }
 
@@ -180,7 +180,7 @@ export async function claimParticipant(token: string, studentId: string, now = n
       throw new RosterError("LINK_INVALID", "This roster entry is no longer active. Ask your academy.", 409);
     }
     // Re-check at claim time what issuing checked: the row may have changed since.
-    if (member.passwordHash || member.isPlatformAdmin || (await isGymOwner(member, tx))) {
+    if (member.passwordHash || member.isPlatformAdmin || member.isOwner || hasOwnerMarker(member.clerkUserId) || (await isGymOwner(member, tx))) {
       throw new RosterError("LINK_INVALID", "This link can't be used. Ask your academy for a new one.", 409);
     }
 

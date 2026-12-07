@@ -260,6 +260,15 @@ describe.skipIf(!dbConfigured)("owner adds a participant by name and the student
     expect((await db().member.findUniqueOrThrow({ where: { id } })).studentId).toBeNull();
   });
 
+  it("no link for any owner-flagged or owner-marked row, even one that is not the gym's main owner", async () => {
+    const base = { gymId: gym.id, firstName: "Co", lastName: "Owner", beltRank: "black", approved: true, active: true };
+    const flagged = await db().member.create({ data: { ...base, clerkUserId: `local-${randomUUID()}`, isOwner: true } });
+    const marked = await db().member.create({ data: { ...base, clerkUserId: `demo-owner-${randomUUID()}` } });
+    await expect(issueClaimLink(gym.id, flagged.id)).rejects.toMatchObject({ code: "NOT_CLAIMABLE" });
+    await expect(issueClaimLink(gym.id, marked.id)).rejects.toMatchObject({ code: "NOT_CLAIMABLE" });
+    await db().member.deleteMany({ where: { id: { in: [flagged.id, marked.id] } } });
+  });
+
   it("an owner row marked only by its registration id still counts as a sign-in identity", async () => {
     const addr = email("markedowner");
     await db().member.create({
