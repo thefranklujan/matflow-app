@@ -33,7 +33,7 @@ export default function StudentShell({ firstName, lastName, beltRank, stripes, a
     <div className="flex h-dvh flex-col overflow-hidden bg-[#101112] text-zinc-100 pt-[env(safe-area-inset-top)]">
       <header className="border-b border-white/10">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 md:h-[76px] md:px-8">
-          <Link href="/student" className="flex min-h-11 items-center">
+          <Link href="/student" aria-label="MatFlow home" className="flex min-h-11 items-center">
             <Image priority src="/logo.svg" width={124} height={37} alt="MatFlow" className="w-28 mix-blend-screen md:w-32" />
           </Link>
           <div className="flex items-center gap-2">

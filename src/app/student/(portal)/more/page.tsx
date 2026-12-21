@@ -1,8 +1,9 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
-import { Bell, Building2, CalendarDays, ChevronRight, CircleHelp, FileSignature, Inbox, LogOut,
+import { getSession } from "@/lib/local-auth";
+import { prisma } from "@/lib/prisma";
+import { VALID_MEMBERSHIP } from "@/lib/student-membership";
+import SignOutButton from "@/app/native-web-only/SignOutButton";
+import { Bell, Building2, CalendarDays, ChevronRight, CircleHelp, FileSignature, Inbox,
   Megaphone, Search, ShieldCheck, Timer, Trophy, UserRound, Users } from "lucide-react";
 import ShareMatFlow from "@/components/student/ShareMatFlow";
 
@@ -28,20 +29,13 @@ const groups = [
   ] },
 ];
 
-export default function MorePage() {
-  const [error, setError] = useState(false);
-
-  async function signOut() {
-    setError(false);
-    try {
-      await window.__matflowClearNativeAuth?.();
-      const res = await fetch("/api/auth/logout", { method: "POST" });
-      if (!res.ok) throw new Error();
-      window.location.replace("/sign-in");
-    } catch {
-      setError(true);
-    }
-  }
+export default async function MorePage() {
+  const session = await getSession();
+  const linked = session?.studentId && !session.impersonatorId && await prisma.member.findFirst({
+    where: { studentId: session.studentId, ...VALID_MEMBERSHIP },
+    select: { id: true },
+  });
+  const memberLinks = ["/student/academy", "/student/waiver", "/student/leaderboard"];
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -50,7 +44,7 @@ export default function MorePage() {
         <section key={title} className="mb-6">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-400">{title}</h2>
           <div className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-zinc-900">
-            {items.map(({ icon: Icon, label, href }) => (
+            {items.filter(item => linked || !memberLinks.includes(item.href)).map(({ icon: Icon, label, href }) => (
               <Link key={href} href={href} className="flex min-h-12 items-center gap-3 px-4 font-medium hover:bg-white/5">
                 <Icon size={18} className="text-zinc-400" aria-hidden /> {label}
                 <ChevronRight size={17} className="ml-auto text-zinc-400" aria-hidden />
@@ -61,11 +55,8 @@ export default function MorePage() {
       ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ShareMatFlow />
-        <button type="button" onClick={signOut} className="flex min-h-11 items-center gap-2 px-3 font-medium text-red-400">
-          <LogOut size={18} aria-hidden /> Sign out
-        </button>
+        <div className="min-w-28"><SignOutButton /></div>
       </div>
-      {error && <p role="alert" className="mt-2 text-red-300">Couldn’t sign out. Try again.</p>}
     </div>
   );
 }

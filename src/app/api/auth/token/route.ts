@@ -13,13 +13,18 @@ import { getSession } from "@/lib/local-auth";
  * Only returns the token when the caller already holds a valid session
  * cookie. Not usable as a credential-granting endpoint.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  // Browsers keep their HttpOnly cookie. The native marker is a client
+  // filter only. Identity always comes from the verified session.
+  if (!request.headers.get("user-agent")?.includes("MatFlowNative")) {
+    return NextResponse.json({ token: null }, { status: 403 });
+  }
   const session = await getSession();
-  if (!session) {
+  if (session?.userType !== "student" || !session.studentId || session.impersonatorId) {
     return NextResponse.json({ token: null }, { status: 401 });
   }
 
   const c = await cookies();
   const token = c.get("matflow-session")?.value || null;
-  return NextResponse.json({ token });
+  return NextResponse.json({ token }, { headers: { "Cache-Control": "private, no-store" } });
 }

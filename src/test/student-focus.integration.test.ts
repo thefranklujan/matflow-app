@@ -9,6 +9,8 @@ import { createSession, type SessionUser } from "@/lib/local-auth";
 import { PUT as save, DELETE as clear } from "@/app/api/student/practice/route";
 import { POST as log, DELETE as undo } from "@/app/api/student/training/route";
 import { POST as removeAccount } from "@/app/api/auth/account-delete/route";
+import { GET as getNativeToken } from "@/app/api/auth/token/route";
+import { POST as restore } from "@/app/api/auth/restore/route";
 import { trainingHistory } from "@/app/student/(portal)/training/history";
 import { validateFocus } from "@/lib/student-focus";
 import { trainingWeek, dayOffset } from "@/lib/student-calendar";
@@ -57,6 +59,28 @@ describe.skipIf(!dbConfigured)("private student practice", () => {
     }
     expect((await removeAccount(req("/api/auth/account-delete", { body: { confirmation: "DELETE" } }))).status).toBe(403);
     expect(await db().student.findUnique({ where: { id: student.id } })).toMatchObject({ focusMove: null });
+  });
+
+  it("limits native restore to a real student and stops after account deletion", async () => {
+    const { student } = await makeStudentMember((await makeGym()).id);
+    const headers = { "user-agent": "MatFlowNative" };
+    const read = () => getNativeToken(req("/api/auth/token", { headers }));
+    const resume = (token: string) => restore(req("/api/auth/restore", { body: { token }, headers }));
+    await signIn(student.id, { impersonatorId: "support" });
+    expect((await read()).status).toBe(401);
+    expect((await resume(jar.get("matflow-session")!)).status).toBe(401);
+    await signIn(student.id);
+    expect((await getNativeToken(req("/api/auth/token"))).status).toBe(403);
+    const response = await read();
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const { token } = await response.json();
+    expect((await resume(token)).status).toBe(200);
+    await update({ move: "Knee cut pass" });
+    await record();
+    const deleted = await removeAccount(req("/api/auth/account-delete", { body: { confirmation: "DELETE" } }));
+    expect(deleted.status).toBe(200);
+    expect(await db().trainingSession.count({ where: { studentId: student.id } })).toBe(0);
+    expect((await resume(token)).status).toBe(401);
   });
 
   it("keeps one focus per student and the original reps when it changes", async () => {

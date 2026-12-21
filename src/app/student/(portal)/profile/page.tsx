@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import NotificationSettings from "@/components/NotificationSettings";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
 
@@ -26,6 +27,7 @@ const BELTS = [
 ];
 
 export default function StudentProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -51,6 +53,7 @@ export default function StudentProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(profile),
       });
+      if (res.ok) router.refresh();
       setMessage(res.ok ? "Saved" : "Check your profile details.");
     } catch {
       setMessage("Couldn’t save your profile. Please try again.");
@@ -75,6 +78,7 @@ export default function StudentProfilePage() {
         return;
       }
       setProfile({ ...profile, avatarUrl: data.url });
+      router.refresh();
       setMessage("Photo updated");
     } catch (err) {
       setMessage(`Upload failed: ${err instanceof Error ? err.message : String(err)}`);

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { prisma } from "@/lib/prisma";
 import { JWT_SECRET } from "@/lib/jwt-secret";
 
 const COOKIE_NAME = "matflow-session";
@@ -14,25 +15,31 @@ const COOKIE_NAME = "matflow-session";
  * request fails and the bridge clears its stored copy.
  */
 export async function POST(request: NextRequest) {
-  try {
-    const { token } = await request.json();
-    if (!token || typeof token !== "string") {
-      return NextResponse.json({ error: "Missing token" }, { status: 400 });
-    }
-
-    // Throws if expired, tampered, or signed with a different secret
-    await jwtVerify(token, JWT_SECRET);
-
-    const res = NextResponse.json({ success: true });
-    res.cookies.set(COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days (same as createSession)
-      path: "/",
-    });
-    return res;
-  } catch {
-    return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
+  if (!request.headers.get("user-agent")?.includes("MatFlowNative")) {
+    return NextResponse.json({ error: "Native app required" }, { status: 403 });
   }
+  const body = await request.json().catch(() => null);
+  const token = body?.token;
+  if (!token || typeof token !== "string") {
+    return NextResponse.json({ error: "Missing token" }, { status: 400 });
+  }
+
+  const verified = await jwtVerify(token, JWT_SECRET, { algorithms: ["HS256"] }).catch(() => null);
+  const user = verified?.payload;
+  if (user?.userType !== "student" || user.role !== "member" || user.impersonatorId ||
+      typeof user.studentId !== "string" || !user.studentId || user.userId !== "student-" + user.studentId || !user.exp) {
+    return NextResponse.json({ error: "Invalid or expired session" }, { status: 401 });
+  }
+
+  // Keep a temporary database outage distinct from a deleted account so the
+  // native bridge can retry without discarding an otherwise valid session.
+  const student = await prisma.student.findUnique({ where: { id: user.studentId }, select: { id: true } });
+  if (!student) return NextResponse.json({ error: "Account unavailable" }, { status: 401 });
+
+  const res = NextResponse.json({ success: true });
+  res.cookies.set(COOKIE_NAME, token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
+    maxAge: Math.max(0, user.exp - Math.floor(Date.now() / 1000)), path: "/",
+  });
+  return res;
 }

@@ -33,7 +33,10 @@ describe("student training form", () => {
     const link = await screen.findByRole("link", { name: "Pick my next focus" });
     expect(link.getAttribute("href")).toBe("/student/practice");
     expect(JSON.parse(mocks.send.mock.calls[0][1].body)).toMatchObject({ date: today, duration: 60, sessionType: "gi", requestId: expect.any(String) });
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // Save confirmation can paint before the route refresh has settled.
+    const undo = screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement;
+    await waitFor(() => expect(undo.disabled).toBe(false));
+    fireEvent.click(undo);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
     expect(mocks.send.mock.calls[1]).toEqual(["/api/student/training?id=session-1", { method: "DELETE" }]);
   });
