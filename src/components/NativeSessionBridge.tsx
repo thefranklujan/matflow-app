@@ -1,267 +1,129 @@
 "use client";
 
 import { useEffect } from "react";
-
-/**
- * Keeps the user signed in across iOS/Android app-kills.
- *
- * WKWebView's cookie jar gets wiped when iOS reaps a suspended app
- * (swipe-up close, or memory pressure). Our session cookie is httpOnly,
- * so JS can't read it directly — but we can ask the server for the raw
- * JWT via /api/auth/token, stash it in Capacitor Preferences (iOS
- * UserDefaults / Android SharedPreferences, both durable across app
- * kills), and on next launch re-inject it via /api/auth/restore before
- * the user sees a sign-in redirect.
- *
- * Web/PWA runs are no-ops: normal browser cookie persistence already works.
- */
+import { nativeDestination } from "@/lib/safe-next";
 
 const STORAGE_KEY = "matflow_session_token";
-
-type BridgeState = {
-  mode: "web" | "native";
-  ready: boolean;
-  lastRun: string;
-  lastResult:
-    | "stashed"
-    | "restored"
-    | "restored+redirected"
-    | "unauthenticated-no-token"
-    | "restore-failed"
-    | "error"
-    | "idle";
-  lastError?: string;
-  hasStoredToken?: boolean;
-};
+const ENTRY_PATHS = ["/", "/sign-in", "/student/sign-up", "/sign-up", "/forgot-password"];
 
 declare global {
   interface Window {
     Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
     __matflowClearNativeAuth?: () => Promise<void>;
     __matflowStashNativeAuth?: () => Promise<void>;
-    __matflowBridgeState?: BridgeState;
   }
 }
 
-type PrefsModule = {
-  Preferences: {
-    get: (opts: { key: string }) => Promise<{ value: string | null }>;
-    set: (opts: { key: string; value: string }) => Promise<void>;
-    remove: (opts: { key: string }) => Promise<void>;
-  };
-};
-
-type AppModule = {
-  App: {
-    addListener: (
-      event: "appStateChange",
-      cb: (state: { isActive: boolean }) => void
-    ) => Promise<{ remove: () => Promise<void> } | { remove: () => void }>;
-  };
-};
-
-function log(...args: unknown[]) {
-  console.log("[NativeSessionBridge]", ...args);
+async function session(signal: AbortSignal) {
+  const response = await fetch("/api/auth/session", { cache: "no-store", credentials: "include", signal });
+  return response.ok ? response.json() : null;
 }
 
-// Shared helpers — defined at module scope so both the global window funcs
-// and the sync() routine below share the exact same logic.
-async function stashCurrentToken(): Promise<boolean> {
-  try {
-    const { Preferences } = (await import("@capacitor/preferences")) as unknown as PrefsModule;
-    const tokenRes = await fetch("/api/auth/token", { cache: "no-store", credentials: "include" });
-    if (!tokenRes.ok) {
-      log("stash: /api/auth/token returned", tokenRes.status);
-      return false;
-    }
-    const { token } = await tokenRes.json();
-    if (typeof token !== "string" || token.length < 10) {
-      log("stash: no token in response");
-      return false;
-    }
-    await Preferences.set({ key: STORAGE_KEY, value: token });
-    log("stash: token saved, length=", token.length);
-    return true;
-  } catch (err) {
-    log("stash error:", err);
-    return false;
-  }
-}
-
-async function clearStoredToken(): Promise<void> {
-  try {
-    const { Preferences } = (await import("@capacitor/preferences")) as unknown as PrefsModule;
-    await Preferences.remove({ key: STORAGE_KEY });
-    log("clear: token removed");
-  } catch (err) {
-    log("clear error:", err);
-  }
-}
-
+/** Preserve sign-in across native app kills. Browsers use only the session cookie. */
 export default function NativeSessionBridge() {
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const isNative = window.Capacitor?.isNativePlatform?.() || false;
-
-    // Initialize bridge state for in-app debugging
-    window.__matflowBridgeState = {
-      mode: isNative ? "native" : "web",
-      ready: false,
-      lastRun: new Date().toISOString(),
-      lastResult: "idle",
-    };
-
-    if (!isNative) return;
-
-    // Expose window helpers IMMEDIATELY (before any async work) so login /
-    // signup flows that fire right after mount can still use them.
-    window.__matflowStashNativeAuth = async () => { await stashCurrentToken(); };
-    window.__matflowClearNativeAuth = clearStoredToken;
+    if (!window.Capacitor?.isNativePlatform?.()) return;
 
     let active = true;
-    let restoreInFlight = false;
+    let signingOut = false;
+    let pending: AbortController | undefined;
 
-    async function sync() {
-      if (!active || restoreInFlight) return;
-      try {
-        const { Preferences } = (await import("@capacitor/preferences")) as unknown as PrefsModule;
-
-        window.__matflowBridgeState = {
-          ...(window.__matflowBridgeState as BridgeState),
-          ready: true,
-          lastRun: new Date().toISOString(),
-        };
-
-        const sessionRes = await fetch("/api/auth/session", { cache: "no-store", credentials: "include" });
-        if (!sessionRes.ok) {
-          log("sync: session fetch failed", sessionRes.status);
-          return;
-        }
-        const sessionData = await sessionRes.json();
-        log("sync: session authenticated=", sessionData.authenticated);
-
-        if (sessionData.authenticated) {
-          const ok = await stashCurrentToken();
-          window.__matflowBridgeState = {
-            ...(window.__matflowBridgeState as BridgeState),
-            lastResult: ok ? "stashed" : "error",
-            hasStoredToken: ok,
-          };
-          // Native app always boots at `/` (landing) or `/sign-in` because
-          // that's what Capacitor loads. If the user is actually signed in,
-          // bounce them to their real dashboard so they don't think they
-          // got logged out.
-          const path = window.location.pathname;
-          const dead =
-            path === "/" ||
-            path === "/sign-in" ||
-            path === "/sign-up" ||
-            path === "/forgot-password";
-          if (dead) {
-            // Native iOS is students + community only per App Store 3.1.1.
-            // Gym owners restored on native land on /native-web-only instead.
-            const dest = sessionData?.user?.userType === "student" ? "/student" : "/native-web-only";
-            log("sync: already authed on landing page — jumping to", dest);
-            window.location.replace(dest);
-          }
-          return;
-        }
-
-        // Not authenticated via cookie. Try to restore from Preferences.
-        const { value: storedToken } = await Preferences.get({ key: STORAGE_KEY });
-        log("sync: stored token present=", !!storedToken);
-        if (!storedToken) {
-          window.__matflowBridgeState = {
-            ...(window.__matflowBridgeState as BridgeState),
-            lastResult: "unauthenticated-no-token",
-            hasStoredToken: false,
-          };
-          return;
-        }
-
-        restoreInFlight = true;
-        const restoreRes = await fetch("/api/auth/restore", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: storedToken }),
-          credentials: "include",
-        });
-
-        if (!restoreRes.ok) {
-          log("sync: restore failed", restoreRes.status);
-          await Preferences.remove({ key: STORAGE_KEY });
-          restoreInFlight = false;
-          window.__matflowBridgeState = {
-            ...(window.__matflowBridgeState as BridgeState),
-            lastResult: "restore-failed",
-            hasStoredToken: false,
-          };
-          return;
-        }
-
-        log("sync: restore succeeded");
-
-        // Figure out where to go — can't just reload because the current URL
-        // might be /sign-in or / (landing) which don't redirect authed users.
-        try {
-          const freshSession = await fetch("/api/auth/session", { cache: "no-store", credentials: "include" });
-          if (freshSession.ok) {
-            const d = await freshSession.json();
-            const dest = d?.user?.userType === "student" ? "/student" : "/native-web-only";
-            log("sync: redirecting to", dest);
-            window.__matflowBridgeState = {
-              ...(window.__matflowBridgeState as BridgeState),
-              lastResult: "restored+redirected",
-              hasStoredToken: true,
-            };
-            window.location.replace(dest);
-            return;
-          }
-        } catch (err) {
-          log("sync: fresh session fetch threw", err);
-        }
-
-        // Fallback: reload
-        window.__matflowBridgeState = {
-          ...(window.__matflowBridgeState as BridgeState),
-          lastResult: "restored",
-          hasStoredToken: true,
-        };
-        window.location.reload();
-      } catch (err) {
-        log("sync: unexpected error", err);
-        window.__matflowBridgeState = {
-          ...(window.__matflowBridgeState as BridgeState),
-          lastResult: "error",
-          lastError: err instanceof Error ? err.message : String(err),
-        };
-        restoreInFlight = false;
+    async function stash(signal: AbortSignal) {
+      const { Preferences } = await import("@capacitor/preferences");
+      const response = await fetch("/api/auth/token", { cache: "no-store", credentials: "include", signal });
+      if (!response.ok) return;
+      const { token } = await response.json();
+      if (!signal.aborted && typeof token === "string" && token.length >= 10) {
+        await Preferences.set({ key: STORAGE_KEY, value: token });
       }
     }
 
-    // Run immediately on mount (app launch).
-    sync();
-
-    // Run whenever the app comes back to the foreground.
-    let removeListener: (() => void) | null = null;
-    (async () => {
+    async function sync() {
+      if (!active || signingOut || pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const { signal } = controller;
       try {
-        const { App } = (await import("@capacitor/app")) as unknown as AppModule;
-        const handle = await App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) sync();
+        const current = await session(signal);
+        if (!current || signal.aborted) return;
+
+        if (current.authenticated) {
+          await stash(signal).catch(() => {});
+          if (!signal.aborted && ENTRY_PATHS.includes(window.location.pathname)) {
+            window.location.replace(nativeDestination(current.user?.userType, window.location));
+          }
+          return;
+        }
+
+        const { Preferences } = await import("@capacitor/preferences");
+        const { value: token } = await Preferences.get({ key: STORAGE_KEY });
+        if (!token || signal.aborted) return;
+        const restored = await fetch("/api/auth/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+          credentials: "include",
+          signal,
         });
-        const rm = (handle as { remove?: () => void | Promise<void> }).remove;
-        if (typeof rm === "function") {
-          removeListener = () => { void rm.call(handle); };
+        if (signal.aborted) return;
+        if (!restored.ok) {
+          // A connection problem or rate limit should not sign out a valid student.
+          if ([400, 401, 403].includes(restored.status)) {
+            await Preferences.remove({ key: STORAGE_KEY });
+          }
+          return;
+        }
+
+        const fresh = await session(signal);
+        if (!signal.aborted && fresh?.authenticated) {
+          window.location.replace(nativeDestination(fresh.user?.userType, window.location));
         }
       } catch {
-        /* @capacitor/app unavailable */
+        // Native storage or network unavailable. Retry on the next foreground.
+      } finally {
+        if (pending === controller) pending = undefined;
       }
-    })();
+    }
+
+    window.__matflowStashNativeAuth = async () => {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      signingOut = false;
+      try {
+        // An earlier account must not reappear if saving this one fails.
+        const { Preferences } = await import("@capacitor/preferences");
+        await Preferences.remove({ key: STORAGE_KEY });
+        await stash(controller.signal);
+      } finally {
+        if (pending === controller) pending = undefined;
+      }
+    };
+
+    window.__matflowClearNativeAuth = async () => {
+      signingOut = true;
+      pending?.abort();
+      const { Preferences } = await import("@capacitor/preferences");
+      await Preferences.remove({ key: STORAGE_KEY });
+      try { window.plugins?.OneSignal?.logout(); } catch { /* Push may be unavailable. */ }
+    };
+
+    void sync();
+    let removeListener: (() => Promise<void>) | undefined;
+    void import("@capacitor/app").then(async ({ App }) => {
+      const handle = await App.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) void sync();
+      });
+      if (active) removeListener = () => handle.remove();
+      else await handle.remove();
+    }).catch(() => {});
 
     return () => {
       active = false;
-      if (removeListener) removeListener();
+      pending?.abort();
+      delete window.__matflowStashNativeAuth;
+      delete window.__matflowClearNativeAuth;
+      void removeListener?.();
     };
   }, []);
 

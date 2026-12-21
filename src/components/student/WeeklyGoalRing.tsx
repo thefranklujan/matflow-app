@@ -1,126 +1,73 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Target, Pencil } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Pencil } from "lucide-react";
+import { trainingWeek } from "@/lib/student-calendar";
+import { useToday } from "./useToday";
 
-export default function WeeklyGoalRing({
-  current,
-  goal: initialGoal,
-}: {
-  current: number;
-  goal: number;
-}) {
-  const [goal, setGoal] = useState(initialGoal);
+export default function WeeklyGoalRing({ dates, goal }: { dates: string[]; goal: number }) {
+  const today = useToday();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const week = today ? trainingWeek(today) : [];
+  const current = dates.filter(d => week.includes(d) && d <= today).length;
+  const percent = Math.min(100, 100 * current / Math.max(1, goal));
 
-  const safeGoal = Math.max(1, goal);
-  const pct = Math.min(1, current / safeGoal);
-  const complete = current >= safeGoal;
-
-  const size = 92;
-  const stroke = 9;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const dash = circumference * pct;
-
-  async function pickGoal(value: number) {
+  async function save(value: number) {
     setSaving(true);
-    setGoal(value);
+    setError(false);
     try {
-      await fetch("/api/student/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weeklyGoal: value }),
+      const res = await fetch("/api/student/profile", {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weeklyGoal: value }),
       });
+      if (!res.ok) throw new Error();
+      setEditing(false);
+      router.refresh();
     } catch {
-      // best effort, swallow
+      setError(true);
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-    setEditing(false);
   }
 
   return (
-    <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-4 flex flex-col">
-      <div className="flex items-center gap-2 mb-2">
-        <div className="h-8 w-8 rounded-lg bg-[#dc2626]/15 flex items-center justify-center">
-          <Target className="h-4 w-4 text-[#ef4444]" />
-        </div>
-        <p className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Weekly Goal</p>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <div className="relative" style={{ width: size, height: size }}>
-          <svg width={size} height={size} className="-rotate-90">
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth={stroke}
-            />
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke="#dc2626"
-              strokeWidth={stroke}
-              strokeLinecap="round"
-              strokeDasharray={`${dash} ${circumference}`}
-              style={{ transition: "stroke-dasharray 600ms ease" }}
-            />
+    <section className="rounded-2xl border border-white/10 bg-[#191a1d] p-5" aria-label="Weekly goal">
+      <div className="flex items-center gap-5">
+        <div className="relative size-20 shrink-0">
+          <svg viewBox="0 0 80 80" className="-rotate-90" fill="none" strokeWidth={7} aria-hidden>
+            <circle cx="40" cy="40" r="35" stroke="#323439" />
+            <circle cx="40" cy="40" r="35" stroke="#6ee7bc" pathLength="100" strokeLinecap="round"
+              strokeDasharray={percent + " 100"} opacity={percent ? 1 : 0} />
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            {complete ? (
-              <Check className="h-7 w-7 text-[#ef4444]" strokeWidth={3} />
-            ) : (
-              <>
-                <p className="text-white font-black text-lg leading-none">
-                  {current}/{safeGoal}
-                </p>
-                <p className="text-[9px] uppercase tracking-wider text-gray-400 mt-0.5">this week</p>
-              </>
-            )}
-          </div>
+          <span className="absolute inset-0 grid place-content-center text-xl font-bold tracking-tight text-white tabular-nums">
+            {today ? current + "/" + goal : "–"}
+          </span>
         </div>
-
-        <div className="flex-1 min-w-0">
-          {complete ? (
-            <p className="text-[#ef4444] text-xs font-bold uppercase tracking-wider">Goal Hit</p>
-          ) : (
-            <p className="text-gray-400 text-xs">
-              {Math.max(0, safeGoal - current)} to go this week.
-            </p>
-          )}
-          {!editing ? (
-            <button
-              onClick={() => setEditing(true)}
-              className="mt-2 inline-flex items-center gap-1 text-[11px] text-gray-400 hover:text-[#ef4444] transition"
-            >
-              <Pencil className="h-3 w-3" /> Edit Goal
-            </button>
-          ) : (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                <button
-                  key={n}
-                  disabled={saving}
-                  onClick={() => pickGoal(n)}
-                  className={`h-6 w-6 rounded text-[11px] font-bold transition ${
-                    n === safeGoal
-                      ? "bg-[#dc2626] text-white"
-                      : "bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold tracking-tight text-white">Weekly goal</h2>
+          <p className="mt-1 text-sm text-zinc-400">{current >= goal ? "Goal reached" : goal + (goal === 1 ? " session" : " sessions") + " · Mon–Sun"}</p>
         </div>
+        <button type="button" aria-label="Edit weekly goal" aria-expanded={editing} onClick={() => { setEditing(!editing); setError(false); }}
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-zinc-300 hover:bg-white/10">
+          {editing ? <Check size={18} /> : <Pencil size={16} />}
+        </button>
       </div>
-    </div>
+      {editing && (
+        <fieldset disabled={saving} className="mt-4 border-t border-white/10 pt-3">
+          <legend className="sr-only">Sessions per week</legend>
+          <p className="mb-2 text-sm text-zinc-300">Choose your weekly session goal</p>
+          <div className="grid grid-cols-7 gap-1">
+            {[1, 2, 3, 4, 5, 6, 7].map(n => (
+              <button key={n} type="button" aria-pressed={n === goal} onClick={() => save(n)}
+                className={"min-h-11 rounded-lg text-sm font-bold " + (n === goal ? "bg-emerald-300 text-black" : "bg-white/5 hover:bg-white/10")}>{n}</button>
+            ))}
+          </div>
+          {error && <p className="mt-2 text-sm text-red-300" role="alert">Couldn’t save your goal. Try again.</p>}
+        </fieldset>
+      )}
+    </section>
   );
 }

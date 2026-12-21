@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Sunrise, Sun, Sunset, Trash2, Eye, EyeOff } from "lucide-react";
 
 interface PlanRow {
@@ -11,14 +13,8 @@ interface PlanRow {
   gym: string | null;
 }
 
-interface FriendPlanRow extends PlanRow {
+interface FriendPlanRow extends Omit<PlanRow, "gym"> {
   friendName: string;
-  belt: string;
-}
-
-interface GymOption {
-  id: string;
-  name: string;
 }
 
 const DAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -28,36 +24,40 @@ function dateKey(d: Date) {
 }
 
 export default function TrainingPlanClient({
-  shareSchedule: initShare,
-  showFriendsSchedule: initShow,
-  myGyms,
-  initialPlans,
-  friendPlans,
-  completedDates: initCompleted = [],
+  initialDay, membership, sharing, hasConsent, initialPlans, friendPlans, initialSessions,
 }: {
-  shareSchedule: boolean;
-  showFriendsSchedule: boolean;
-  myGyms: GymOption[];
+  initialDay: string;
+  membership: { id: string; gymName: string } | null;
+  sharing: boolean;
+  hasConsent: boolean;
   initialPlans: PlanRow[];
   friendPlans: FriendPlanRow[];
-  completedDates?: string[];
+  initialSessions: { date: string; plannerId: string | null }[];
 }) {
-  const [share, setShare] = useState(initShare);
-  const [show, setShow] = useState(initShow);
-  const [completed, setCompleted] = useState<Set<string>>(() => new Set(initCompleted));
+  const router = useRouter();
+  const [refreshing, startTransition] = useTransition();
+  const [sessions, setSessions] = useState(initialSessions);
+  const [error, setError] = useState("");
+  const requests = useRef(new Map<string, string>());
   const [plans, setPlans] = useState<Record<string, PlanRow>>(() => {
     const m: Record<string, PlanRow> = {};
     for (const p of initialPlans) m[p.date] = p;
     return m;
   });
-  const [cursor, setCursor] = useState(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
+  // Match server markup on hydration, then use the student's local calendar.
+  const [today, setToday] = useState(() => new Date(initialDay + "T00:00:00"));
+  useEffect(() => {
+    const updateDay = () => setToday(new Date());
+    updateDay();
+    window.addEventListener("focus", updateDay);
+    return () => window.removeEventListener("focus", updateDay);
+  }, []);
+  const [month, setCursor] = useState<Date | null>(null);
+  const cursor = month ?? today;
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const today = new Date();
+  const todayKey = dateKey(today);
   function isSameDay(a: Date, b: Date) {
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
@@ -81,14 +81,14 @@ export default function TrainingPlanClient({
   // Group friend plans by date for the calendar overlay
   const friendsByDate = useMemo(() => {
     const m = new Map<string, FriendPlanRow[]>();
-    if (show) {
+    if (sharing) {
       for (const fp of friendPlans) {
         if (!m.has(fp.date)) m.set(fp.date, []);
         m.get(fp.date)!.push(fp);
       }
     }
     return m;
-  }, [friendPlans, show]);
+  }, [friendPlans, sharing]);
 
   const selKey = selectedDate ? dateKey(selectedDate) : null;
   const selPlan = selKey ? plans[selKey] : undefined;
@@ -113,144 +113,97 @@ export default function TrainingPlanClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey]);
 
-  async function saveDraft() {
-    if (!selKey || !selectedDate) return;
+  async function save(action: () => Promise<void>, message: string) {
+    if (saving || refreshing) return;
     setSaving(true);
-    const res = await fetch("/api/student/training-plan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        date: selKey,
-        morning: draftMorning,
-        noon: draftNoon,
-        afternoon: draftAfternoon,
-        gym: draftGym || null,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.deleted) {
-        setPlans((prev) => {
-          const next = { ...prev };
-          delete next[selKey];
-          return next;
-        });
-      } else {
-        setPlans((prev) => ({
-          ...prev,
-          [selKey]: {
-            date: selKey,
-            morning: draftMorning,
-            noon: draftNoon,
-            afternoon: draftAfternoon,
-            gym: draftGym || null,
-          },
-        }));
-      }
-    }
-    setSaving(false);
-  }
-
-  async function clearDay() {
-    if (!selKey) return;
-    setSaving(true);
-    await fetch(`/api/student/training-plan?date=${selKey}`, { method: "DELETE" });
-    setPlans((prev) => {
-      const next = { ...prev };
-      delete next[selKey];
-      return next;
-    });
-    setDraftMorning(false);
-    setDraftNoon(false);
-    setDraftAfternoon(false);
-    setDraftGym("");
-    setSaving(false);
-  }
-
-  async function deletePlanByDate(dateStr: string) {
-    await fetch(`/api/student/training-plan?date=${dateStr}`, { method: "DELETE" });
-    setPlans((prev) => {
-      const next = { ...prev };
-      delete next[dateStr];
-      return next;
-    });
-    if (selKey === dateStr) {
-      setSelectedDate(null);
-    }
-  }
-
-  function editPlanByDate(dateStr: string) {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    setSelectedDate(new Date(y, (m || 1) - 1, d || 1));
-  }
-
-  async function markComplete(dateStr: string) {
-    const plan = plans[dateStr];
-    if (!plan) return;
-    // Optimistic
-    setCompleted((prev) => {
-      const next = new Set(prev);
-      next.add(dateStr);
-      return next;
-    });
+    setError("");
     try {
-      const [y, m, d] = dateStr.split("-").map(Number);
-      const isoDate = new Date(y, (m || 1) - 1, d || 1).toISOString();
+      await action();
+    } catch {
+      setError(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function saveDraft() {
+    if (!selKey) return;
+    const plan = {
+      date: selKey, morning: draftMorning, noon: draftNoon, afternoon: draftAfternoon,
+      gym: draftGym.trim() || null,
+    };
+    if (!plan.morning && !plan.noon && !plan.afternoon) {
+      setError("Choose a time block or clear this day.");
+      return;
+    }
+    return save(async () => {
+      const res = await fetch("/api/student/training-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(plan),
+      });
+      if (!res.ok) throw new Error();
+      setPlans((prev) => ({ ...prev, [selKey]: plan }));
+      setSelectedDate(null);
+      router.refresh();
+    }, "Couldn’t save this day. Please try again.");
+  }
+
+  function deletePlanByDate(date: string) {
+    return save(async () => {
+      const res = await fetch(`/api/student/training-plan?date=${date}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setPlans((prev) => {
+        const next = { ...prev };
+        delete next[date];
+        return next;
+      });
+      if (selKey === date) setSelectedDate(null);
+      router.refresh();
+    }, "Couldn’t clear this day. Please try again.");
+  }
+
+  function markComplete(date: string) {
+    return save(async () => {
+      // Reuse this action's identifier if the server committed but its response was lost.
+      const requestId = requests.current.get(date) ?? crypto.randomUUID();
+      requests.current.set(date, requestId);
       const res = await fetch("/api/student/training", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: isoDate,
-          duration: 60,
-          sessionType: "class",
-          gym: plan.gym || null,
-          notes: "Marked complete from schedule",
-        }),
+        body: JSON.stringify({ date, duration: 60, sessionType: "class", source: "planner", requestId }),
       });
-      if (!res.ok) {
-        // Revert
-        setCompleted((prev) => {
-          const next = new Set(prev);
-          next.delete(dateStr);
-          return next;
-        });
-      }
-    } catch {
-      setCompleted((prev) => {
-        const next = new Set(prev);
-        next.delete(dateStr);
-        return next;
-      });
-    }
+      if (!res.ok) throw new Error();
+      const { id } = await res.json();
+      if (typeof id !== "string" || !id) throw new Error();
+      requests.current.delete(date);
+      setSessions((prev) => [...prev, { date, plannerId: id }]);
+      router.refresh();
+    }, "Couldn’t confirm this session. Tap Log 60 min to retry.");
   }
 
-  async function unmarkComplete(dateStr: string) {
-    // Optimistic unmark. Delete the session(s) for this date via DELETE.
-    setCompleted((prev) => {
-      const next = new Set(prev);
-      next.delete(dateStr);
-      return next;
-    });
-    try {
-      await fetch(`/api/student/training?date=${dateStr}`, { method: "DELETE" });
-    } catch {}
+  function unmarkComplete(plannerId: string) {
+    return save(async () => {
+      const res = await fetch(`/api/student/training?id=${encodeURIComponent(plannerId)}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 404) throw new Error();
+      setSessions((prev) => prev.filter((s) => s.plannerId !== plannerId));
+      router.refresh();
+    }, "Couldn’t undo this session. Please try again.");
   }
 
-  const todayKeyForCheck = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-
-  async function toggleVisibility(field: "shareSchedule" | "showFriendsSchedule", value: boolean) {
-    if (field === "shareSchedule") setShare(value);
-    if (field === "showFriendsSchedule") setShow(value);
-    await fetch("/api/student/visibility", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: value }),
-    });
+  function toggleVisibility() {
+    return save(async () => {
+      const res = await fetch("/api/student/visibility", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sharing: !hasConsent, memberId: membership?.id }),
+      });
+      if (!res.ok) throw new Error();
+      startTransition(() => router.refresh());
+    }, "Couldn’t confirm your sharing settings. Reload and try again.");
   }
 
   const monthLabel = cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  // Compare as YYYY-MM-DD strings to avoid timezone shifts.
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   // Build a unified timeline keyed by date. Each entry holds my plan (if any)
   // and any friend plans on that date. Days I'm training AND friend-only days
@@ -261,7 +214,7 @@ export default function TrainingPlanClient({
       if (p.date < todayKey) continue;
       byDate.set(p.date, { date: p.date, mine: p, friends: [] });
     }
-    if (show) {
+    if (sharing) {
       for (const fp of friendPlans) {
         if (fp.date < todayKey) continue;
         const existing = byDate.get(fp.date);
@@ -273,59 +226,43 @@ export default function TrainingPlanClient({
       }
     }
     return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }, [plans, friendPlans, show, todayKey]);
+  }, [plans, friendPlans, sharing, todayKey]);
 
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-white">Training Schedule</h1>
-          <p className="text-gray-400 text-sm mt-1">Tap any future day to plan when you&apos;ll train.</p>
+          <p className="text-gray-400 text-sm mt-1">Tap today or a future day to plan your training.</p>
         </div>
       </div>
 
-      {/* Visibility toggles */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-        <button
-          onClick={() => toggleVisibility("shareSchedule", !share)}
-          className={`flex items-center justify-between bg-[#0a0a0a] border rounded-xl px-5 py-4 text-left transition ${
-            share ? "border-[#dc2626]" : "border-white/10 hover:border-white/20"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${share ? "bg-[#dc2626]/20 text-[#ef4444]" : "bg-white/5 text-gray-400"}`}>
-              {share ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-            </div>
-            <div>
-              <p className="text-white font-semibold text-sm">Share my schedule</p>
-              <p className="text-gray-400 text-xs">{share ? "Friends from your gym groups can see your training days." : "Your schedule is private."}</p>
-            </div>
+      {hasConsent || membership ? (
+        <section className="bg-[#0a0a0a] border border-white/10 rounded-xl p-4 mb-5 max-w-2xl">
+          <div className="flex gap-3 items-center">
+            {sharing ? <Eye className="h-5 w-5 text-red-400" /> : <EyeOff className="h-5 w-5 text-gray-400" />}
+            <h2 className="text-white font-semibold text-sm">
+              {sharing ? `Sharing at ${membership?.gymName}` : hasConsent ? "Previous sharing settings" : "Your schedule is private"}
+            </h2>
           </div>
-          <div className={`relative h-6 w-11 rounded-full transition shrink-0 ${share ? "bg-[#dc2626]" : "bg-white/10"}`}>
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${share ? "left-[1.375rem]" : "left-0.5"}`} />
+          <p className="text-gray-400 text-xs mt-2 leading-relaxed">
+            {hasConsent && !sharing
+              ? "You can turn off sharing from your previous membership here."
+              : `Share your first name, last initial, planned time blocks and monthly and lifetime training totals with other members who opt in at ${membership?.gymName}. Notes and gym labels stay private.`}
+          </p>
+          <div className="flex gap-4 items-center mt-3">
+            <button onClick={toggleVisibility} disabled={saving || refreshing} className="text-white text-xs font-semibold border border-white/20 rounded-lg px-3 py-2 disabled:opacity-50">
+              {hasConsent ? "Turn off sharing" : "Share schedule and join leaderboard"}
+            </button>
+            {sharing && <Link href="/student/leaderboard" className="text-red-400 text-xs underline">Leaderboard</Link>}
           </div>
-        </button>
-
-        <button
-          onClick={() => toggleVisibility("showFriendsSchedule", !show)}
-          className={`flex items-center justify-between bg-[#0a0a0a] border rounded-xl px-5 py-4 text-left transition ${
-            show ? "border-[#dc2626]" : "border-white/10 hover:border-white/20"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${show ? "bg-[#dc2626]/20 text-[#ef4444]" : "bg-white/5 text-gray-400"}`}>
-              {show ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-            </div>
-            <div>
-              <p className="text-white font-semibold text-sm">Show friends&apos; schedules</p>
-              <p className="text-gray-400 text-xs">{show ? "See when your gym crew is training." : "Hide friends from this page."}</p>
-            </div>
-          </div>
-          <div className={`relative h-6 w-11 rounded-full transition shrink-0 ${show ? "bg-[#dc2626]" : "bg-white/10"}`}>
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${show ? "left-[1.375rem]" : "left-0.5"}`} />
-          </div>
-        </button>
-      </div>
+        </section>
+      ) : (
+        <p className="inline-flex items-center gap-2 text-gray-400 text-xs mb-5">
+          <EyeOff className="w-4 h-4" /> Your schedule is private.
+        </p>
+      )}
+      {error && <p role="alert" className="text-red-400 text-sm mb-3">{error}</p>}
 
       {/* Day detail editor. compact, pinned above the calendar */}
       {selectedDate && (
@@ -338,7 +275,7 @@ export default function TrainingPlanClient({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {selPlan && (
-                <button onClick={clearDay} disabled={saving} className="text-red-400 hover:text-red-300 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider">
+                <button onClick={() => selKey && deletePlanByDate(selKey)} disabled={saving} className="text-red-400 hover:text-red-300 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider">
                   <Trash2 className="h-3 w-3" /> Clear
                 </button>
               )}
@@ -350,36 +287,16 @@ export default function TrainingPlanClient({
             <CompactBlock label="AM" icon={<Sunrise className="h-3 w-3" />} active={draftMorning} onClick={() => setDraftMorning(!draftMorning)} />
             <CompactBlock label="Noon" icon={<Sun className="h-3 w-3" />} active={draftNoon} onClick={() => setDraftNoon(!draftNoon)} />
             <CompactBlock label="PM" icon={<Sunset className="h-3 w-3" />} active={draftAfternoon} onClick={() => setDraftAfternoon(!draftAfternoon)} />
-            {myGyms.length > 0 ? (
-              <select
-                value={draftGym}
-                onChange={(e) => setDraftGym(e.target.value)}
-                className="flex-1 bg-black border border-white/10 rounded px-2 py-1.5 text-white text-xs"
-              >
-                <option value=""> Gym </option>
-                {myGyms.map((g) => (<option key={g.id} value={g.name}>{g.name}</option>))}
-                <option value="__other">Other</option>
-              </select>
-            ) : (
-              <input
-                type="text"
-                value={draftGym}
-                onChange={(e) => setDraftGym(e.target.value)}
-                placeholder="Gym"
-                className="flex-1 bg-black border border-white/10 rounded px-2 py-1.5 text-white text-xs"
-              />
-            )}
           </div>
-
-          {draftGym === "__other" && (
-            <input
-              type="text"
-              autoFocus
-              onChange={(e) => setDraftGym(e.target.value)}
-              placeholder="Type a gym name..."
-              className="w-full mb-2 bg-black border border-white/10 rounded px-2 py-1.5 text-white text-xs"
-            />
-          )}
+          <input
+            aria-label="Gym (optional)"
+            type="text"
+            maxLength={120}
+            value={draftGym}
+            onChange={(e) => setDraftGym(e.target.value)}
+            placeholder="Gym (optional)"
+            className="w-full mb-2 bg-black border border-white/10 rounded px-2 py-2 text-white text-sm"
+          />
 
           <button
             onClick={saveDraft}
@@ -406,7 +323,7 @@ export default function TrainingPlanClient({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4 pb-4 border-b border-white/5 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#dc2626]" /> You</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-blue-400" /> Friends</span>
+            {sharing && <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-blue-400" /> Teammates</span>}
           </div>
 
           <div className="grid grid-cols-7 gap-1 mb-2">
@@ -425,7 +342,9 @@ export default function TrainingPlanClient({
                 <button
                   key={i}
                   onClick={() => !past && setSelectedDate(d)}
-                  disabled={past}
+                  aria-label={d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                  aria-pressed={isSel}
+                  disabled={past || saving}
                   className={`aspect-square rounded-lg flex flex-col items-center justify-center text-sm transition border ${
                     isSel ? "bg-[#dc2626]/20 border-[#dc2626] text-white"
                     : mine ? "bg-[#dc2626]/15 border-[#dc2626]/40 text-white"
@@ -453,20 +372,23 @@ export default function TrainingPlanClient({
               <p className="text-gray-400 text-sm">No training planned yet. Tap a day on the calendar to start.</p>
             </div>
           ) : (
-            unifiedDays.slice(0, 12).map((day) => (
-              <DayCard
+            unifiedDays.slice(0, 12).map((day) => {
+              const logged = sessions.filter((s) => s.date === day.date);
+              const plannerId = logged.find((s) => s.plannerId)?.plannerId;
+              return <DayCard
                 key={day.date}
                 date={day.date}
                 mine={day.mine}
                 friends={day.friends}
-                isCompleted={completed.has(day.date)}
-                canMarkComplete={!!day.mine && day.date <= todayKeyForCheck}
-                onEdit={() => editPlanByDate(day.date)}
+                isToday={day.date === todayKey}
+                isCompleted={!!day.mine && logged.length > 0}
+                saving={saving}
+                onEdit={() => setSelectedDate(new Date(day.date + "T00:00:00"))}
                 onDelete={day.mine ? () => deletePlanByDate(day.date) : undefined}
-                onMarkComplete={() => markComplete(day.date)}
-                onUnmarkComplete={() => unmarkComplete(day.date)}
-              />
-            ))
+                onMarkComplete={day.date === todayKey && !logged.length ? () => markComplete(day.date) : undefined}
+                onUnmarkComplete={plannerId ? () => unmarkComplete(plannerId) : undefined}
+              />;
+            })
           )}
         </div>
       </div>
@@ -478,7 +400,8 @@ function CompactBlock({ label, icon, active, onClick }: { label: string; icon: R
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded border px-2 py-1.5 text-xs font-semibold transition ${
+      aria-pressed={active}
+      className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded border px-2 py-1.5 text-xs font-semibold transition ${
         active ? "bg-[#dc2626]/20 border-[#dc2626] text-white" : "bg-white/5 border-white/10 text-gray-400 hover:border-white/20"
       }`}
     >
@@ -488,7 +411,7 @@ function CompactBlock({ label, icon, active, onClick }: { label: string; icon: R
   );
 }
 
-function blockSummary(p: PlanRow) {
+function blockSummary(p: Omit<PlanRow, "gym">) {
   const blocks = [];
   if (p.morning) blocks.push("Morning");
   if (p.noon) blocks.push("Noon");
@@ -501,7 +424,8 @@ function DayCard({
   mine,
   friends,
   isCompleted = false,
-  canMarkComplete = false,
+  isToday,
+  saving,
   onEdit,
   onDelete,
   onMarkComplete,
@@ -511,7 +435,8 @@ function DayCard({
   mine?: PlanRow;
   friends: FriendPlanRow[];
   isCompleted?: boolean;
-  canMarkComplete?: boolean;
+  isToday: boolean;
+  saving: boolean;
   onEdit: () => void;
   onDelete?: () => void;
   onMarkComplete?: () => void;
@@ -519,7 +444,6 @@ function DayCard({
 }) {
   const [y, m, dd] = date.split("-").map(Number);
   const d = new Date(y, (m || 1) - 1, dd || 1);
-  const isToday = new Date().toDateString() === d.toDateString();
   const hasMine = !!mine;
 
   return (
@@ -532,8 +456,8 @@ function DayCard({
           : "border-blue-500/20 hover:border-blue-500/40"
       }`}
     >
-      <button onClick={onEdit} className="w-full text-left p-4">
-        <div className="flex items-center gap-3 mb-2">
+      <div className="flex items-center gap-3 p-4">
+        <button onClick={onEdit} disabled={saving} className="flex items-center gap-3 min-w-0 flex-1 text-left">
           <div className={`h-12 w-12 rounded-lg flex flex-col items-center justify-center shrink-0 ${
             hasMine ? "bg-[#dc2626]/20 text-[#ef4444]" : "bg-blue-400/20 text-blue-400"
           }`}>
@@ -541,7 +465,7 @@ function DayCard({
             <span className="text-lg font-bold leading-none mt-0.5">{d.getDate()}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-white font-semibold text-sm flex items-center gap-2">
+            <p className="text-white font-semibold text-sm flex flex-wrap items-center gap-2">
               {isToday ? "Today" : d.toLocaleDateString("en-US", { weekday: "long" })}
               {isCompleted && (
                 <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-green-400 font-bold">
@@ -555,57 +479,59 @@ function DayCard({
                 {blockSummary(mine)}{mine.gym ? ` · ${mine.gym}` : ""}
               </p>
             ) : (
-              <p className="text-blue-400/80 text-xs">Friends only</p>
+              <p className="text-blue-400/80 text-xs">Teammates only</p>
             )}
           </div>
+        </button>
 
-          {/* Completion toggle */}
-          {hasMine && canMarkComplete && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isCompleted) {
-                  if (confirm("Unmark this session as complete? It will remove the logged session.")) {
-                    onUnmarkComplete?.();
-                  }
-                } else {
-                  onMarkComplete?.();
+        {/* A manual session can show completion but cannot be undone here. */}
+        {hasMine && (onMarkComplete || onUnmarkComplete) && (
+          <button
+            disabled={saving}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isCompleted) {
+                if (confirm("Remove the 60-minute session logged from this schedule?")) {
+                  onUnmarkComplete?.();
                 }
-              }}
-              className={`shrink-0 h-9 w-9 rounded-full flex items-center justify-center transition border ${
-                isCompleted
-                  ? "bg-green-500 border-green-500 text-white"
-                  : "bg-transparent border-white/20 text-gray-400 hover:border-green-500/60 hover:text-green-400"
-              }`}
-              title={isCompleted ? "Mark as not done" : "Mark as complete"}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            </button>
-          )}
+              } else {
+                onMarkComplete?.();
+              }
+            }}
+            className={`shrink-0 min-h-10 px-2 rounded-lg text-xs font-semibold transition border ${
+              isCompleted
+                ? "bg-green-500/10 border-green-500/50 text-green-300"
+                : "bg-white/5 border-white/20 text-white hover:border-green-500/60 hover:text-green-400"
+            }`}
+            title={isCompleted ? "Undo planner session" : "Log a 60-minute class"}
+          >
+            {isCompleted ? "Undo" : "Log 60 min"}
+          </button>
+        )}
 
-          {hasMine && onDelete && !isCompleted && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (confirm(`Delete training on ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}?`)) {
-                  onDelete();
-                }
-              }}
-              className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-[#ef4444] transition p-1 shrink-0"
-              title="Delete"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-              </svg>
-            </button>
-          )}
-        </div>
-      </button>
+        {hasMine && onDelete && !isCompleted && (
+          <button
+            disabled={saving}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (confirm(`Delete training on ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}?`)) {
+                onDelete();
+              }
+            }}
+            className="text-gray-400 hover:text-[#ef4444] transition p-1 shrink-0"
+            title="Delete"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+        )}
+      </div>
 
       {friends.length > 0 && (
         <div className="border-t border-white/5 bg-white/[0.02] px-4 py-3">
           <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold mb-2">
-            {friends.length} friend{friends.length === 1 ? "" : "s"} training
+            {friends.length} teammate{friends.length === 1 ? "" : "s"} training
           </p>
           <div className="space-y-1.5">
             {friends.map((f, i) => (
@@ -615,7 +541,7 @@ function DayCard({
                 </div>
                 <span className="text-white font-medium">{f.friendName}</span>
                 <span className="text-gray-400 truncate">
-                  {blockSummary(f)}{f.gym ? ` · ${f.gym}` : ""}
+                  {blockSummary(f)}
                 </span>
               </div>
             ))}

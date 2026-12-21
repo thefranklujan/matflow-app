@@ -15,7 +15,7 @@ const config: CapacitorConfig = {
   ios: {
     contentInset: "always",
     backgroundColor: "#0a0a0a",
-    webContentsDebuggingEnabled: true,
+    webContentsDebuggingEnabled: false,
     // Server-authoritative native detection: appended to the WebView
     // User-Agent so middleware can identify the iOS shell on the first byte
     // of every request and keep it student-only (App Store 3.1.1 / 2.1(b)).
@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
   },
   android: {
     backgroundColor: "#0a0a0a",
-    webContentsDebuggingEnabled: true,
+    webContentsDebuggingEnabled: false,
     allowMixedContent: false,
     appendUserAgent: "MatFlowNative",
   },

@@ -1,116 +1,54 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { computeStreaks } from "@/lib/streaks";
+import { dayLabel, dayOffset, trainingWeek } from "@/lib/student-calendar";
+import { useToday } from "./useToday";
 
-function dayKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function colorFor(count: number) {
-  if (count <= 0) return "rgba(255,255,255,0.05)";
-  if (count === 1) return "rgba(220,38,38,0.35)";
-  if (count === 2) return "rgba(220,38,38,0.55)";
-  return "#dc2626";
-}
-
-export default function TrainingHeatmap({
-  sessionDates,
-}: {
-  sessionDates: string[];
-}) {
-  const [hover, setHover] = useState<{ date: string; count: number } | null>(null);
-
-  const { weeks, counts } = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const iso of sessionDates) {
-      const d = new Date(iso);
-      const k = dayKey(d);
-      counts.set(k, (counts.get(k) || 0) + 1);
-    }
-
-    // 13 columns x 7 rows = 91 days. Anchor end on the most recent Saturday
-    // so the rightmost column ends today (or next Saturday) and rows are Sun-Sat.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const end = new Date(today);
-    end.setDate(end.getDate() + (6 - end.getDay()));
-    const start = new Date(end);
-    start.setDate(end.getDate() - 90);
-
-    const weeks: { date: Date; key: string; count: number; future: boolean }[][] = [];
-    const cursor = new Date(start);
-    for (let w = 0; w < 13; w++) {
-      const col: { date: Date; key: string; count: number; future: boolean }[] = [];
-      for (let r = 0; r < 7; r++) {
-        const k = dayKey(cursor);
-        col.push({
-          date: new Date(cursor),
-          key: k,
-          count: counts.get(k) || 0,
-          future: cursor > today,
-        });
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      weeks.push(col);
-    }
-    return { weeks, counts };
-  }, [sessionDates]);
-
-  const total = Array.from(counts.values()).reduce((a, b) => a + b, 0);
+export default function TrainingHeatmap({ dates }: { dates: string[] }) {
+  const today = useToday();
+  if (!today) return <div className="mt-4 h-64" aria-busy="true" />;
+  const days = dates.filter(d => d <= today);
+  const { current, longest } = computeStreaks(days, today);
+  const start = dayOffset(today, -89);
+  const counts = new Map<string, number>();
+  for (const d of days) if (d >= start) counts.set(d, (counts.get(d) ?? 0) + 1);
+  const firstWeek = trainingWeek(start);
+  const offset = firstWeek.indexOf(start);
+  const columns = Math.ceil((90 + offset) / 7);
 
   return (
-    <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-5 mb-4">
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-white font-semibold text-sm">Last 90 Days</p>
-        <p className="text-gray-400 text-xs">
-          {total} session{total === 1 ? "" : "s"}
-        </p>
+    <section className="mt-4 rounded-2xl border border-white/10 bg-[#191a1d] p-5 sm:p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold tracking-tight text-white">Last 90 days</h2>
+        <p className="text-sm text-zinc-300">{counts.size} {counts.size === 1 ? "day" : "days"} on the mat</p>
       </div>
-
-      <div className="relative">
-        <div className="flex gap-[3px]">
-          {weeks.map((col, i) => (
-            <div key={i} className="flex flex-col gap-[3px]">
-              {col.map((cell) => (
-                <div
-                  key={cell.key}
-                  onMouseEnter={() => setHover({ date: cell.key, count: cell.count })}
-                  onMouseLeave={() => setHover(null)}
-                  className="h-[14px] w-[14px] rounded-[3px] transition"
-                  style={{
-                    background: cell.future ? "transparent" : colorFor(cell.count),
-                    border: cell.future ? "1px dashed rgba(255,255,255,0.04)" : "none",
-                  }}
-                  title={`${cell.key}: ${cell.count} session${cell.count === 1 ? "" : "s"}`}
-                />
-              ))}
-            </div>
-          ))}
+      <div className="flex items-stretch gap-3" aria-hidden>
+        <div className="grid grid-rows-7 text-xs text-zinc-400">
+          {["Mon", "", "Wed", "", "Fri", "", "Sun"].map((d, i) => <span key={i} className="self-center">{d}</span>)}
         </div>
-
-        {hover && (
-          <div className="mt-3 text-xs text-gray-400">
-            <span className="text-white font-semibold">
-              {new Date(hover.date + "T00:00:00").toLocaleDateString("en-US", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })}
-            </span>
-            {" . "}
-            {hover.count} session{hover.count === 1 ? "" : "s"}
+        <div className="grid flex-1 grid-flow-col grid-rows-7 gap-1 sm:gap-1.5" style={{ gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))" }}>
+          {Array.from({ length: columns * 7 }, (_, i) => {
+            if (i < offset || i >= offset + 90) return <div key={i} />;
+            const day = dayOffset(start, i - offset);
+            const count = counts.get(day) ?? 0;
+            return <div key={i} title={dayLabel(day) + " · " + count + (count === 1 ? " session" : " sessions")}
+              className={"h-4 rounded-[3px] sm:h-5 " + (count > 1 ? "bg-emerald-200" : count ? "bg-emerald-500" : "bg-zinc-700/70") +
+                (day === today ? " ring-1 ring-white ring-offset-1 ring-offset-zinc-900" : "")} />;
+          })}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap justify-end gap-4 text-xs text-zinc-400">
+        <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-emerald-500" />1 session</span>
+        <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-emerald-200" />2+ sessions</span>
+      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-2 border-t border-white/10 pt-5">
+        {[["Current streak", current], ["Best streak", longest]].map(([label, n]) => (
+          <div key={label}>
+            <dt className="text-sm text-zinc-400">{label}</dt>
+            <dd className="mt-1 text-xl font-semibold text-white">{n} {n === 1 ? "day" : "days"}</dd>
           </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2 mt-4 text-[11px] text-gray-400">
-        <span>Less</span>
-        <span className="h-[12px] w-[12px] rounded-[3px]" style={{ background: "rgba(255,255,255,0.05)" }} />
-        <span className="h-[12px] w-[12px] rounded-[3px]" style={{ background: "rgba(220,38,38,0.35)" }} />
-        <span className="h-[12px] w-[12px] rounded-[3px]" style={{ background: "rgba(220,38,38,0.55)" }} />
-        <span className="h-[12px] w-[12px] rounded-[3px]" style={{ background: "#dc2626" }} />
-        <span>More</span>
-      </div>
-    </div>
+        ))}
+      </dl>
+    </section>
   );
 }

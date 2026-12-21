@@ -13,12 +13,12 @@ export default function PrivacyPolicyPage() {
           &larr; Back
         </Link>
         <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-        <p className="text-gray-400 text-sm mb-8">Last updated: April 17, 2026</p>
+        <p className="text-gray-400 text-sm mb-8">Last updated: December 21, 2026</p>
 
         <div className="space-y-6 text-gray-300 leading-relaxed">
           <p>
-            MatFlow (&ldquo;we&rdquo;, &ldquo;us&rdquo;) provides gym management software for
-            Jiu Jitsu academies and their students. This policy describes what we collect,
+            MatFlow (&ldquo;we&rdquo;, &ldquo;us&rdquo;) provides a personal jiu-jitsu journal and tools for
+            academies and their students. This policy describes what we collect,
             why, and how you can control it.
           </p>
 
@@ -53,10 +53,16 @@ export default function PrivacyPolicyPage() {
           <section>
             <h2 className="text-xl font-semibold text-white mb-2">Sharing</h2>
             <p>
+              Your journal notes, training partners, practice focus and reps stay private. Schedule
+              sharing is off by default. If you opt in, other participating members at the same
+              verified academy can see your first name, last initial, planned time blocks and
+              monthly and lifetime training totals. Turn sharing off in Training Schedule.
+            </p>
+            <p className="mt-3">
               We share your profile with the gym(s) you&apos;ve joined — they can see your
               attendance, belt, and contact info to run their academy. We use service
               providers (Supabase for database, Vercel for hosting, OneSignal for push
-              notifications, SendGrid/Resend for email) strictly to operate MatFlow; they
+              notifications, SendGrid/Resend for email) strictly to operate MatFlow. They
               cannot use your data for other purposes.
             </p>
           </section>

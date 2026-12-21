@@ -23,6 +23,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
+  if (session.impersonatorId) {
+    return NextResponse.json({ error: "Exit support mode before managing an account." }, { status: 403 });
+  }
+
   const body = await req.json().catch(() => ({}));
   if (body.confirmation !== "DELETE") {
     return NextResponse.json(
@@ -69,8 +73,10 @@ export async function POST(req: NextRequest) {
     // Delete Student (cascades Member records via studentId FK, plus
     // training sessions, nominations, group memberships, etc.)
     if (session.studentId) {
-      await prisma.member.deleteMany({ where: { studentId: session.studentId } });
-      await prisma.student.delete({ where: { id: session.studentId } });
+      await prisma.$transaction([
+        prisma.member.deleteMany({ where: { studentId: session.studentId } }),
+        prisma.student.delete({ where: { id: session.studentId } }),
+      ]);
     } else if (session.memberId) {
       // Edge case: Member record only (old gym owner path with no Student)
       await prisma.member.delete({ where: { id: session.memberId } });

@@ -213,8 +213,12 @@ model Student {
   beltRank            String            @default("white")
   stripes             Int               @default(0)
   trainingSince       DateTime?
-  shareSchedule       Boolean           @default(true)
-  showFriendsSchedule Boolean           @default(true)
+  shareSchedule       Boolean           @default(false)
+  showFriendsSchedule Boolean           @default(false)
+  sharingOptInAt      DateTime?
+  sharingMemberId     String?
+  focusMove           String?
+  focusCue            String?
   avatarUrl           String?
   weeklyGoal          Int               @default(4)
   createdAt           DateTime          @default(now())
@@ -330,6 +334,10 @@ model PostReport {
 model TrainingSession {
   id          String   @id @default(cuid())
   studentId   String
+  requestId   String?
+  source      String?
+  focusMove   String?
+  focusReps   Int?
   date        DateTime
   duration    Int      @default(60)
   sessionType String
@@ -341,6 +349,7 @@ model TrainingSession {
   createdAt   DateTime @default(now())
   student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
+  @@unique([studentId, requestId])
   @@index([studentId])
 }
 

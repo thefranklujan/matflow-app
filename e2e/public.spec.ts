@@ -3,10 +3,10 @@ import { expectCleanPage, expectNoHorizontalOverflow } from "./helpers/test";
 import { FIXTURE } from "./helpers/env";
 
 test.describe("public surface", () => {
-  test("landing renders the owner/student split with no errors", async ({ page, health }) => {
+  test("landing prioritizes free student signup and keeps owner signup on web", async ({ page, health }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /start 30-day trial/i }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /create student account/i }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /for academy owners/i }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /start free/i }).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
     expectCleanPage(health);
   });

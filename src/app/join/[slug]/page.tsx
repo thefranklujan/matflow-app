@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { MATFLOW } from "@/lib/constants";
+import { studentAuthHref } from "@/lib/safe-next";
 import { getSession } from "@/lib/local-auth";
 import JoinWhenSignedIn from "./JoinWhenSignedIn";
 
@@ -95,13 +96,13 @@ export default async function JoinGymPage({ params }: Props) {
         ) : (
           <div className="space-y-4">
             <Link
-              href={`/sign-up?join=${gym.slug}`}
+              href={studentAuthHref("/student/sign-up", `/join/${gym.slug}`)}
               className="block w-full bg-brand-accent text-brand-black font-bold py-3 rounded-lg hover:bg-brand-accent/90 transition text-center uppercase tracking-wider"
             >
               Sign Up
             </Link>
             <Link
-              href="/sign-in"
+              href={studentAuthHref("/sign-in", `/join/${gym.slug}`)}
               className="block w-full border border-brand-gray text-gray-300 font-medium py-3 rounded-lg hover:border-brand-accent hover:text-brand-accent transition text-center"
             >
               Already have an account? Sign In

@@ -1,52 +1,46 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { effectiveStudentId } from "@/lib/community-auth";
+import { getSession } from "@/lib/local-auth";
 import { prisma } from "@/lib/prisma";
+import { parseDateKey } from "@/lib/training-session";
 
 export async function POST(req: NextRequest) {
-  const studentId = await effectiveStudentId();
-  if (!studentId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await getSession();
+  if (session?.userType !== "student" || !session.studentId || session.impersonatorId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  const { date, morning, noon, afternoon, gym } = await req.json();
-  if (!date) return NextResponse.json({ error: "Missing date" }, { status: 400 });
+  const { studentId } = session;
+  const body = await req.json().catch(() => null);
+  const { date, morning, noon, afternoon, gym } = body ?? {};
+  const day = typeof date === "string" ? parseDateKey(date) : null;
+  if (!day || ![morning, noon, afternoon].every((v) => typeof v === "boolean")
+    || (gym != null && (typeof gym !== "string" || gym.length > 120))) {
+    return NextResponse.json({ error: "Check your date and time blocks." }, { status: 400 });
+  }
 
-  const day = new Date(date);
-  day.setUTCHours(0, 0, 0, 0);
-
-  const data = {
-    morning: !!morning,
-    noon: !!noon,
-    afternoon: !!afternoon,
-    gym: gym || null,
-  };
-
-  // If no time blocks selected, treat as deletion
-  if (!data.morning && !data.noon && !data.afternoon) {
+  const data = { morning, noon, afternoon, gym: gym?.trim() || null };
+  if (!morning && !noon && !afternoon) {
     await prisma.studentTrainingPlan.deleteMany({ where: { studentId, date: day } });
     return NextResponse.json({ deleted: true });
   }
-
   const plan = await prisma.studentTrainingPlan.upsert({
     where: { studentId_date: { studentId, date: day } },
     create: { studentId, date: day, ...data },
     update: data,
   });
-
   return NextResponse.json({ plan });
 }
 
 export async function DELETE(req: NextRequest) {
-  const studentId = await effectiveStudentId();
-  if (!studentId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await getSession();
+  if (session?.userType !== "student" || !session.studentId || session.impersonatorId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  const { searchParams } = new URL(req.url);
-  const date = searchParams.get("date");
-  if (!date) return NextResponse.json({ error: "Missing date" }, { status: 400 });
-
-  const day = new Date(date);
-  day.setUTCHours(0, 0, 0, 0);
-
-  await prisma.studentTrainingPlan.deleteMany({ where: { studentId, date: day } });
+  const day = parseDateKey(req.nextUrl.searchParams.get("date") ?? "");
+  if (!day) return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+  await prisma.studentTrainingPlan.deleteMany({ where: { studentId: session.studentId, date: day } });
   return NextResponse.json({ success: true });
 }

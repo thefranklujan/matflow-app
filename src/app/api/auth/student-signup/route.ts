@@ -4,13 +4,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { registerStudent, createSession } from "@/lib/local-auth";
 import { MIN_PASSWORD } from "@/lib/owner-registration";
 import { sendWelcomeEmail, notifyAdminOfNewStudent } from "@/lib/email";
-import { logActivity } from "@/lib/activity-log";
 
 export async function POST(request: NextRequest) {
   try {
-    const { firstName, lastName, email, password, phone } = await request.json();
-
-    if (!firstName || !lastName || !email || !password) {
+    const body = await request.json().catch(() => null);
+    const { email, password, phone } = body ?? {};
+    const firstName = typeof body?.firstName === "string" ? body.firstName.trim() : "";
+    const lastName = typeof body?.lastName === "string" ? body.lastName.trim() : "";
+    if (!firstName || !lastName || typeof email !== "string" || !email.trim() || !password
+      || (phone != null && typeof phone !== "string")) {
       return NextResponse.json({ error: "All fields are required" }, { status: 400 });
     }
 
@@ -18,6 +20,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Password must be at least ${MIN_PASSWORD} characters` }, { status: 400 });
     }
 
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email.trim()) || email.length > 254
+      || [firstName, lastName, phone ?? ""].some(value => value.length > 120 || /[<>\0]/.test(value))) {
+      return NextResponse.json({ error: "Check your name and email address." }, { status: 400 });
+    }
     const student = await registerStudent({ firstName, lastName, email, password, phone });
 
     await createSession({
@@ -31,13 +37,14 @@ export async function POST(request: NextRequest) {
       studentId: student.id,
     });
 
-    sendWelcomeEmail(email, `${firstName} ${lastName}`, "MatFlow");
+    sendWelcomeEmail(student.email, `${firstName} ${lastName}`, "MatFlow", true);
     notifyAdminOfNewStudent({ firstName, lastName, email, phone });
-    logActivity({ gymId: "platform", action: "student_signup", actorId: student.id, actorName: `${firstName} ${lastName}` });
+    // A standalone signup has no academy activity row. Student.createdAt records it.
 
     return NextResponse.json({ success: true, student }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Registration failed";
+    const message = error instanceof Error && error.message === "An account with this email already exists"
+      ? error.message : "Registration failed. Please try again.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

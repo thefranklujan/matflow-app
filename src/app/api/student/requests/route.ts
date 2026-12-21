@@ -10,7 +10,7 @@ import { findGymOwner } from "@/lib/gym-owner";
 
 export async function GET() {
   const session = await getSession();
-  if (!session?.studentId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session?.userType !== "student" || !session.studentId || session.impersonatorId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const requests = await prisma.joinRequest.findMany({
     where: { studentId: session.studentId },
@@ -22,7 +22,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session?.studentId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session?.userType !== "student" || !session.studentId || session.impersonatorId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { gymId, message } = await req.json();
   if (!gymId) return NextResponse.json({ error: "Gym required" }, { status: 400 });
@@ -41,7 +41,10 @@ export async function POST(req: NextRequest) {
 
   const request = await prisma.joinRequest.create({
     data: { studentId: session.studentId, gymId, message: message || null },
-    include: { gym: true, student: true },
+    include: {
+      gym: { select: { name: true, slug: true } },
+      student: { select: { firstName: true, lastName: true } },
+    },
   });
 
   // Email the gym owner (registration marker, not the oldest row: the oldest

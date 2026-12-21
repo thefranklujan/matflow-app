@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { studentAuthHref } from "@/lib/safe-next";
 
 // /kiosk and /api/kiosk are deliberately NOT public: the kiosk is off until
 // check-in codes are issued (both answer 404). /api/cron is public because
@@ -42,6 +43,16 @@ export function middleware(request: NextRequest) {
   // Native shell is student-only. Block owner/admin/commerce BEFORE auth or any
   // HTML renders, regardless of whether the visitor is signed in.
   if (native) {
+    // Old academy invites used the web-only registration form with ?join=.
+    // Retain only one validated invite or claim, never the owner form.
+    if (matchesPrefix(pathname, ["/sign-up"])) {
+      const joins = request.nextUrl.searchParams.getAll("join");
+      const next = request.nextUrl.searchParams.getAll("next");
+      const destination = joins.length + next.length === 1
+        ? (joins.length ? `/join/${joins[0]}` : next[0])
+        : null;
+      return NextResponse.redirect(new URL(studentAuthHref("/student/sign-up", destination), request.url));
+    }
     if (matchesPrefix(pathname, NATIVE_OWNER_PREFIXES)) {
       return NextResponse.redirect(new URL("/native-web-only", request.url));
     }

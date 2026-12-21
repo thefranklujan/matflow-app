@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Send, Trash2, Users, Shield, Flag, EyeOff, Check, X, Clock, Heart, MessageCircle, Trophy } from "lucide-react";
+import { Send, Trash2, Users, Shield, Flag, EyeOff, Check, X, Clock, Heart, MessageCircle } from "lucide-react";
 
 interface CommentItem {
   id: string;
@@ -22,7 +22,6 @@ interface PostItem {
   authorAvatar: string | null;
   authorBelt: string;
   authorJoinedAt: string;
-  authorSessionCount: number;
   isMine: boolean;
   reportCount: number;
   hidden: boolean;
@@ -38,15 +37,6 @@ interface MemberItem {
   joinedAt: string;
   role: string;
   belt: string;
-  sessionCount: number;
-}
-
-interface LeaderboardEntry {
-  studentId: string;
-  name: string;
-  avatarUrl: string | null;
-  belt: string;
-  sessions: number;
 }
 
 interface GroupSummary {
@@ -95,7 +85,6 @@ export default function CommunityClient({
   posts: initialPosts,
   members,
   pending,
-  leaderboard = [],
   isMod,
   myStatus,
 }: {
@@ -104,7 +93,6 @@ export default function CommunityClient({
   posts: PostItem[];
   members: MemberItem[];
   pending: MemberItem[];
-  leaderboard?: LeaderboardEntry[];
   isMod: boolean;
   myStatus: string;
 }) {
@@ -137,7 +125,6 @@ export default function CommunityClient({
         authorAvatar: null,
         authorBelt: "white",
         authorJoinedAt: new Date().toISOString(),
-        authorSessionCount: 0,
         isMine: true,
         reportCount: 0,
         hidden: false,
@@ -390,7 +377,7 @@ export default function CommunityClient({
                             </div>
                             <div>
                               <p className="text-white text-sm">{m.name}</p>
-                              <p className="text-gray-400 text-xs">{m.sessionCount} sessions logged · joined {daysAgo(m.joinedAt)}d ago</p>
+                              <p className="text-gray-400 text-xs">Joined {daysAgo(m.joinedAt)}d ago</p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
@@ -463,8 +450,6 @@ export default function CommunityClient({
                                 <p className="text-white font-semibold text-sm">{p.authorName}</p>
                                 <span className={`h-2 w-2 rounded-full ${BELT_DOT[p.authorBelt] || BELT_DOT.white}`} />
                                 <span className="text-gray-400 text-xs capitalize">{p.authorBelt} belt</span>
-                                <span className="text-gray-700 text-xs">·</span>
-                                <span className="text-gray-400 text-xs">{p.authorSessionCount} sessions</span>
                                 {p.authorJoinedAt && (
                                   <>
                                     <span className="text-gray-700 text-xs">·</span>
@@ -572,35 +557,6 @@ export default function CommunityClient({
                   </div>
                 )}
 
-                {/* Leaderboard (this month) */}
-                {myStatus === "active" && leaderboard.length > 0 && (
-                  <div className="bg-[#0a0a0a] border border-yellow-500/20 rounded-xl p-5 mb-4">
-                    <h3 className="text-xs text-yellow-400 uppercase tracking-wider font-semibold mb-3 flex items-center gap-2">
-                      <Trophy className="h-3.5 w-3.5" /> Leaderboard . This Month
-                    </h3>
-                    <div className="space-y-2">
-                      {leaderboard.map((entry, i) => (
-                        <div key={entry.studentId} className="flex items-center gap-3 bg-white/5 rounded-lg px-3 py-2">
-                          <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                            i === 0 ? "bg-yellow-400 text-black"
-                            : i === 1 ? "bg-gray-300 text-black"
-                            : i === 2 ? "bg-amber-700 text-white"
-                            : "bg-white/10 text-gray-400"
-                          }`}>
-                            {i + 1}
-                          </div>
-                          <Avatar name={entry.name} url={entry.avatarUrl} className="h-7 w-7 text-[10px]" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-white text-xs font-semibold truncate">{entry.name}</p>
-                            <p className="text-gray-400 text-[10px] capitalize">{entry.belt} belt</p>
-                          </div>
-                          <span className="text-yellow-400 text-xs font-bold">{entry.sessions}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {/* Members */}
                 {myStatus === "active" && (
                   <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-5">
@@ -620,7 +576,7 @@ export default function CommunityClient({
                                 </span>
                               )}
                             </p>
-                            <p className="text-gray-400 text-[10px] capitalize">{m.belt} belt · {m.sessionCount} sessions</p>
+                            <p className="text-gray-400 text-[10px] capitalize">{m.belt} belt</p>
                           </div>
                           {isMod && m.role !== "mod" && (
                             <button
