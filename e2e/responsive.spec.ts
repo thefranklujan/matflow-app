@@ -27,6 +27,10 @@ const PAGES: { path: string; role: string | null }[] = [
   { path: "/platform/sales", role: "platform" },
   { path: "/student", role: "student-member" },
   { path: "/student/schedule", role: "student-member" },
+  { path: "/student/practice", role: "student-solo" },
+  { path: "/student/progress", role: "student-solo" },
+  { path: "/student/more", role: "student-solo" },
+  { path: "/student/training", role: "student-solo" },
   { path: "/student/profile", role: "student-member" },
 ];
 

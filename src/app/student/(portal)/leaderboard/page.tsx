@@ -1,46 +1,36 @@
 export const dynamic = "force-dynamic";
 
-import { getSession } from "@/lib/local-auth";
+import Link from "next/link";
+import { studentSharing } from "@/lib/student-sharing";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Trophy } from "lucide-react";
 
-const BELT_BAR: Record<string, string> = {
-  white: "bg-white",
-  blue: "bg-blue-500",
-  purple: "bg-purple-500",
-  brown: "bg-amber-700",
-  black: "bg-neutral-900 border border-white/30",
-};
-
 export default async function StudentLeaderboardPage() {
-  const session = await getSession();
-  if (!session?.studentId) redirect("/sign-in");
-  const studentId = session.studentId;
+  const sharing = await studentSharing();
+  if (!sharing) redirect("/sign-in");
+  const { membership, enabled, studentId, participants } = sharing;
+  if (!membership || !enabled) {
+    return (
+      <div className="max-w-lg">
+        <h1 className="text-3xl font-bold text-white mb-3">Leaderboard</h1>
+        <p className="text-gray-400 text-sm mb-4">
+          {membership
+            ? "Only members who choose to share at " + membership.gymName + " appear here."
+            : "Leaderboards are available to active, approved members who choose to share at the same academy."}
+        </p>
+        <Link href="/student/schedule" className="text-sm text-red-400 underline">
+          {membership || sharing.hasConsent ? "Manage sharing in your schedule" : "Plan your next session"}
+        </Link>
+      </div>
+    );
+  }
 
-  const me = await prisma.student.findUnique({
-    where: { id: studentId },
-    select: { homeGym: true },
-  });
-
-  // Pool = all students with the same homeGym (case-insensitive). Fallback to
-  // platform-wide if no homeGym set.
-  const pool = me?.homeGym
-    ? await prisma.student.findMany({
-        where: { homeGym: { equals: me.homeGym, mode: "insensitive" } },
-        select: { id: true, firstName: true, lastName: true, beltRank: true, stripes: true, avatarUrl: true },
-      })
-    : await prisma.student.findMany({
-        take: 500,
-        select: { id: true, firstName: true, lastName: true, beltRank: true, stripes: true, avatarUrl: true },
-      });
-
-  const poolIds = pool.map((s) => s.id);
-  const poolMap = new Map(pool.map((s) => [s.id, s]));
-
+  const poolIds = participants.map((s) => s.id);
+  const poolMap = new Map(participants.map((s) => [s.id, s.name]));
   const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
+  startOfMonth.setUTCDate(1);
+  startOfMonth.setUTCHours(0, 0, 0, 0);
 
   const [monthAgg, allTimeAgg] = await Promise.all([
     prisma.trainingSession.groupBy({
@@ -57,42 +47,17 @@ export default async function StudentLeaderboardPage() {
     }),
   ]);
 
-  const monthRows = monthAgg
-    .map((r) => {
-      const s = poolMap.get(r.studentId);
-      if (!s) return null;
-      return {
-        id: s.id,
-        name: `${s.firstName} ${s.lastName}`.trim(),
-        belt: s.beltRank || "white",
-        stripes: s.stripes || 0,
-        avatar: s.avatarUrl,
-        sessions: r._count._all,
-        hours: Math.round((r._sum.duration || 0) / 60),
-      };
-    })
-    .filter((r): r is NonNullable<typeof r> => !!r)
-    .sort((a, b) => b.sessions - a.sessions)
-    .slice(0, 20);
+  function topTwenty(rows: typeof monthAgg) {
+    return rows.map((r) => ({
+      id: r.studentId,
+      name: poolMap.get(r.studentId)!,
+      sessions: r._count._all,
+      hours: Math.round((r._sum.duration || 0) / 60),
+    })).sort((a, b) => b.sessions - a.sessions).slice(0, 20);
+  }
 
-  const allTimeRows = allTimeAgg
-    .map((r) => {
-      const s = poolMap.get(r.studentId);
-      if (!s) return null;
-      return {
-        id: s.id,
-        name: `${s.firstName} ${s.lastName}`.trim(),
-        belt: s.beltRank || "white",
-        stripes: s.stripes || 0,
-        avatar: s.avatarUrl,
-        sessions: r._count._all,
-        hours: Math.round((r._sum.duration || 0) / 60),
-      };
-    })
-    .filter((r): r is NonNullable<typeof r> => !!r)
-    .sort((a, b) => b.sessions - a.sessions)
-    .slice(0, 20);
-
+  const monthRows = topTwenty(monthAgg);
+  const allTimeRows = topTwenty(allTimeAgg);
   const myMonthRank = monthRows.findIndex((r) => r.id === studentId) + 1;
 
   return (
@@ -103,7 +68,7 @@ export default async function StudentLeaderboardPage() {
             <Trophy className="h-7 w-7 text-[#ef4444]" /> Leaderboard
           </h1>
           <p className="text-gray-400 text-sm mt-1">
-            {me?.homeGym ? `Top grinders at ${me.homeGym}` : "Top grinders on MatFlow"}
+            Members sharing at {membership.gymName}
           </p>
         </div>
         {myMonthRank > 0 && (
@@ -127,7 +92,7 @@ function LeaderboardTable({
   highlightId,
 }: {
   title: string;
-  rows: Array<{ id: string; name: string; belt: string; stripes: number; avatar: string | null; sessions: number; hours: number }>;
+  rows: Array<{ id: string; name: string; sessions: number; hours: number }>;
   highlightId: string;
 }) {
   if (rows.length === 0) {
@@ -166,29 +131,11 @@ function LeaderboardTable({
                 {!medal && <span className="text-gray-400">{rank}</span>}
                 {medal && rank}
               </div>
-              {r.avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={r.avatar} alt={r.name} className="h-9 w-9 rounded-full object-cover border border-white/10" />
-              ) : (
-                <div className="h-9 w-9 rounded-full bg-[#dc2626]/20 text-[#ef4444] flex items-center justify-center font-bold text-xs border border-white/10">
-                  {r.name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
-                </div>
-              )}
               <div className="flex-1 min-w-0">
                 <p className="text-white font-semibold text-sm truncate">
                   {r.name} {isMe && <span className="text-[#ef4444] text-[10px] font-normal">(you)</span>}
                 </p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`inline-block h-2 w-10 rounded-sm ${BELT_BAR[r.belt] || BELT_BAR.white}`} />
-                  {r.stripes > 0 && (
-                    <span className="flex items-center gap-0.5">
-                      {Array.from({ length: r.stripes }).map((_, j) => (
-                        <span key={j} className="inline-block h-2 w-[2px] rounded-sm bg-white/70" />
-                      ))}
-                    </span>
-                  )}
-                  <span className="text-gray-400 text-xs">{r.hours}h</span>
-                </div>
+                <span className="text-gray-400 text-xs">{r.hours}h</span>
               </div>
               <div className="text-right">
                 <p className="text-white text-xl font-bold leading-none">{r.sessions}</p>

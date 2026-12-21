@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/local-auth";
+import SignOutButton from "./SignOutButton";
 
 export const dynamic = "force-dynamic";
 
@@ -48,17 +49,10 @@ export default async function NativeWebOnlyPage() {
           </ul>
         </div>
 
-        <form action="/api/auth/logout" method="POST">
-          <button
-            type="submit"
-            className="w-full bg-[#dc2626] hover:bg-[#b91c1c] text-white font-semibold py-3 rounded-lg transition"
-          >
-            Sign out
-          </button>
-        </form>
+        <SignOutButton />
 
         <p className="text-gray-400 text-xs mt-5">
-          Sign in again with a student or instructor account to use the app.
+          Sign in with your student account to use the app.
         </p>
       </div>
     </div>

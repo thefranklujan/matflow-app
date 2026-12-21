@@ -50,7 +50,7 @@ export default function LaunchAnimation() {
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!window.Capacitor?.isNativePlatform?.()) return;
 
     // Skip entirely on marketing / diagnostic routes that need a clean
     // render (App Store screenshot capture, debug pages)

@@ -3,7 +3,7 @@ import { test, expect, storageStatePath, watchPage, expectCleanPage, expectNoHor
 /** Student portal coverage (member-linked student unless stated). */
 
 const STUDENT_PAGES = [
-  "", "schedule", "training", "gyms", "requests", "notifications",
+  "", "schedule", "training", "practice", "progress", "more", "gyms", "requests", "notifications",
   "profile", "community", "leaderboard", "clock", "academy",
 ];
 
@@ -92,4 +92,64 @@ test.describe("cross-tenant isolation (student-member of Basic gym)", () => {
     const body = await res.json();
     expect(body.result).toBe("class_not_found");
   });
+});
+
+// Each device gets its own throwaway account. No academy or membership is seeded for it.
+test("a new student can set a focus, log twice, undo one entry and keep their history", async ({ page }, info) => {
+  const health = watchPage(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Start free" }).click();
+  await page.locator("#student-first-name").fill("Riley");
+  await page.locator("#student-last-name").fill("Lee");
+  await page.locator("#student-email").fill("free-" + info.project.name + "-" + Date.now() + "@e2e.matflow.test");
+  await page.locator("#student-password").fill("E2e!Practice-Only");
+  await page.getByRole("button", { name: "Create free account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Riley." })).toBeVisible();
+  await expect(page.getByText("Log my last class")).toBeVisible();
+  await expect(page.getByText("Find gyms")).toHaveCount(0);
+  await page.getByText("Pick my next focus").click();
+  const move = page.getByLabel("Move", { exact: true });
+  const save = page.getByRole("button", { name: "Save focus" });
+  await move.fill("x".repeat(81));
+  await save.click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("80 characters");
+  await expect(move).toBeFocused();
+  await move.fill(" Knee cut pass ");
+  await page.getByLabel("Cue (optional)").fill("Keep my elbow tight");
+  await save.click();
+  await page.getByText("Log training").click();
+  await expect(page.getByText("Keep my elbow tight")).toBeVisible();
+  await page.getByLabel("Reps").fill("5");
+  const log = page.getByRole("button", { name: "Save session" });
+  await log.click();
+  await expect(page.getByText("Knee cut pass · 5 reps")).toBeVisible();
+  await page.getByLabel("Minutes").fill("45");
+  await log.click();
+  await expect(page.getByRole("status")).toContainText("45 min");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Session saved", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Knee cut pass · 5 reps")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Student" });
+  await nav.getByText("Practice").click();
+  await page.getByRole("button", { name: "Change" }).click();
+  await move.fill("Armbar");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Armbar" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { name: "Armbar" })).toBeVisible();
+  await nav.getByText("Today").click();
+  await expect(page.getByRole("heading", { name: "Armbar" })).toBeVisible();
+  await expect(page.getByText("Knee cut pass · 5 reps")).toBeVisible();
+  await page.getByRole("button", { name: "Edit weekly goal" }).click();
+  await page.getByRole("button", { name: "3", exact: true }).click();
+  await expect(page.getByText("1/3", { exact: true })).toBeVisible();
+  await nav.getByText("Progress").click();
+  await expect(page.getByText("1 day on the mat")).toBeVisible();
+  await expect(page.getByText("1/3", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await nav.getByText("More").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  expectCleanPage(health);
 });

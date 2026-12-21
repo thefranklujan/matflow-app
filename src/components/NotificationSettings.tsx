@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Bell, BellOff, Check, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-type PermissionState = "granted" | "denied" | "default" | "unsupported";
+type PermissionState = "checking" | "granted" | "denied" | "default" | "unsupported";
 
 interface OneSignalHandle {
   Notifications: {
@@ -57,43 +57,86 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  * require a schema column (see TODO) — for now the master toggle is it.
  */
 export default function NotificationSettings() {
-  const [permission, setPermission] = useState<PermissionState>("default");
+  const [permission, setPermission] = useState<PermissionState>("checking");
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!("Notification" in window)) {
-      setPermission("unsupported");
-      return;
-    }
-    setPermission(Notification.permission as PermissionState);
-    (async () => {
+    let active = true;
+
+    async function refresh() {
+      if (window.Capacitor?.isNativePlatform?.()) {
+        const os = window.plugins?.OneSignal;
+        if (!os) {
+          setPermission("unsupported");
+          return;
+        }
+        const [granted, canRequest, optedIn] = await withTimeout(Promise.all([
+          os.Notifications.getPermissionAsync(),
+          os.Notifications.canRequestPermission(),
+          os.User.pushSubscription.getOptedInAsync(),
+        ]), 4000, "Permission check");
+        if (active) {
+          setPermission(granted ? "granted" : canRequest ? "default" : "denied");
+          setSubscribed(granted && optedIn);
+        }
+        return;
+      }
+
+      if (!("Notification" in window)) {
+        setPermission("unsupported");
+        return;
+      }
       const os = await waitForOneSignal();
-      if (os) setSubscribed(os.User.PushSubscription.optedIn);
-    })();
+      if (active) {
+        setPermission(os ? Notification.permission : "unsupported");
+        setSubscribed(Notification.permission === "granted" && !!os?.User.PushSubscription.optedIn);
+      }
+    }
+
+    function checkPermission() {
+      if (document.hidden) return;
+      void refresh().catch(() => {
+        if (active) setPermission("unsupported");
+      });
+    }
+    checkPermission();
+    document.addEventListener("visibilitychange", checkPermission);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", checkPermission);
+    };
   }, []);
 
   async function enable() {
     setBusy(true);
     try {
-      const os = await waitForOneSignal();
-      if (!os) throw new Error("OneSignal not loaded");
-      if (Notification.permission !== "granted") {
-        await withTimeout(os.Notifications.requestPermission(), 10_000, "Permission request");
+      if (window.Capacitor?.isNativePlatform?.()) {
+        const os = window.plugins?.OneSignal;
+        if (!os) throw new Error("Notifications are unavailable on this device.");
+        if (permission !== "granted" && !(await os.Notifications.requestPermission(false))) {
+          setPermission("denied");
+          return;
+        }
+        os.User.pushSubscription.optIn();
+      } else {
+        const os = await waitForOneSignal();
+        if (!os) throw new Error("Notifications are unavailable on this device.");
+        if (permission !== "granted") {
+          await os.Notifications.requestPermission();
+          if (Notification.permission !== "granted") {
+            setPermission(Notification.permission);
+            return;
+          }
+        }
+        await withTimeout(os.User.PushSubscription.optIn(), 10_000, "Subscribing");
       }
-      await withTimeout(os.User.PushSubscription.optIn(), 10_000, "Subscribing");
       setSubscribed(true);
-      setPermission(Notification.permission as PermissionState);
+      setPermission("granted");
       toast.success("Notifications enabled");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to enable";
-      toast.error(msg, {
-        description: msg.includes("timed out")
-          ? "iOS can stall here. Try: delete the MatFlow home-screen icon, reinstall via Safari, and re-enable."
-          : undefined,
-      });
+    } catch {
+      toast.error("Could not enable notifications. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -102,13 +145,19 @@ export default function NotificationSettings() {
   async function disable() {
     setBusy(true);
     try {
-      const os = await waitForOneSignal();
-      if (!os) throw new Error("OneSignal not loaded");
-      await withTimeout(os.User.PushSubscription.optOut(), 10_000, "Unsubscribing");
+      if (window.Capacitor?.isNativePlatform?.()) {
+        const os = window.plugins?.OneSignal;
+        if (!os) throw new Error("Notifications are unavailable on this device.");
+        os.User.pushSubscription.optOut();
+      } else {
+        const os = await waitForOneSignal();
+        if (!os) throw new Error("Notifications are unavailable on this device.");
+        await withTimeout(os.User.PushSubscription.optOut(), 10_000, "Unsubscribing");
+      }
       setSubscribed(false);
       toast("Notifications disabled");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to disable");
+    } catch {
+      toast.error("Could not disable notifications. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -130,7 +179,7 @@ export default function NotificationSettings() {
     }
   }
 
-  const canEnable = permission !== "denied" && permission !== "unsupported";
+  const canEnable = permission === "default" || permission === "granted";
 
   return (
     <div className="space-y-4">
@@ -147,9 +196,10 @@ export default function NotificationSettings() {
             <div>
               <p className="text-white font-semibold">Push notifications</p>
               <p className="text-gray-400 text-sm">
-                {permission === "unsupported" && "This browser doesn't support push notifications."}
+                {permission === "checking" && "Checking notification settings…"}
+                {permission === "unsupported" && "Push notifications are unavailable on this device."}
                 {permission === "denied" &&
-                  "You blocked notifications. Re-enable them in your browser settings to turn on."}
+                  "Allow MatFlow notifications in your device or browser settings to turn them on."}
                 {permission === "default" &&
                   "Allow notifications to get pinged for announcements, belt promotions, and class reminders."}
                 {permission === "granted" && subscribed && "You'll get pinged on this device."}

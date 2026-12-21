@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import NotificationSettings from "@/components/NotificationSettings";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
 
@@ -25,17 +27,19 @@ const BELTS = [
 ];
 
 export default function StudentProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
-  const [gymOptions, setGymOptions] = useState<string[]>([]);
-  const [otherGym, setOtherGym] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    fetch("/api/student/profile").then((r) => r.json()).then((d) => {
-      if (d.profile) setProfile(d.profile);
-      if (d.gymOptions) setGymOptions(d.gymOptions);
-    });
+    fetch("/api/student/profile")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.profile) throw new Error();
+        setProfile(d.profile);
+      })
+      .catch(() => setMessage("Couldn’t load your profile. Reload and try again."));
   }, []);
 
   async function save(e: React.FormEvent) {
@@ -43,16 +47,22 @@ export default function StudentProfilePage() {
     if (!profile) return;
     setSaving(true);
     setMessage("");
-    const res = await fetch("/api/student/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(profile),
-    });
-    setMessage(res.ok ? "Saved" : "Error saving");
-    setSaving(false);
+    try {
+      const res = await fetch("/api/student/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      if (res.ok) router.refresh();
+      setMessage(res.ok ? "Saved" : "Check your profile details.");
+    } catch {
+      setMessage("Couldn’t save your profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  if (!profile) return <p className="text-gray-400">Loading...</p>;
+  if (!profile) return <p className="text-gray-400">{message || "Loading..."}</p>;
 
   async function uploadAvatar(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -68,6 +78,7 @@ export default function StudentProfilePage() {
         return;
       }
       setProfile({ ...profile, avatarUrl: data.url });
+      router.refresh();
       setMessage("Photo updated");
     } catch (err) {
       setMessage(`Upload failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -77,7 +88,12 @@ export default function StudentProfilePage() {
   return (
     <div className="max-w-lg">
       <h1 className="text-3xl font-bold text-white mb-2">Profile</h1>
-      <p className="text-gray-400 mb-8">Manage your personal info.</p>
+      <p className="text-gray-400 mb-6">
+        Manage your personal info or{" "}
+        <Link href="/student/schedule" className="text-gray-200 underline underline-offset-2">
+          review schedule and leaderboard sharing
+        </Link>.
+      </p>
 
       <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-5 mb-4 flex items-center gap-4">
         {profile.avatarUrl ? (
@@ -88,7 +104,7 @@ export default function StudentProfilePage() {
             {profile.firstName[0]}{profile.lastName[0]}
           </div>
         )}
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <p className="text-white font-semibold text-sm">Profile Photo</p>
           <p className="text-gray-400 text-xs mb-2">PNG, JPG, or WebP. Max 5MB.</p>
           <input
@@ -96,7 +112,7 @@ export default function StudentProfilePage() {
             aria-label="Upload profile photo"
             accept="image/png,image/jpeg,image/webp"
             onChange={uploadAvatar}
-            className="block text-xs text-gray-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-[#dc2626] file:text-white hover:file:bg-[#b91c1c]"
+            className="block w-full text-xs text-gray-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-[#dc2626] file:text-white hover:file:bg-[#b91c1c]"
           />
         </div>
       </div>
@@ -150,52 +166,20 @@ export default function StudentProfilePage() {
           <h2 className="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-3">Jiu-Jitsu</h2>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm text-gray-400 mb-1">Home Gym</label>
-              {gymOptions.length > 0 && !otherGym ? (
-                <select
-                  aria-label="Home gym"
-                  value={profile.homeGym && gymOptions.includes(profile.homeGym) ? profile.homeGym : ""}
-                  onChange={(e) => {
-                    if (e.target.value === "__other") {
-                      setOtherGym(true);
-                      setProfile({ ...profile, homeGym: "" });
-                    } else {
-                      setProfile({ ...profile, homeGym: e.target.value });
-                    }
-                  }}
-                  className="w-full px-4 py-2 bg-black border border-white/10 rounded-lg text-white"
-                >
-                  <option value="">Choose your gym</option>
-                  {gymOptions.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                  <option value="__other">Other (type below)</option>
-                </select>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <input
-                    aria-label="Gym name"
-                    type="text"
-                    value={profile.homeGym || ""}
-                    onChange={(e) => setProfile({ ...profile, homeGym: e.target.value })}
-                    placeholder="Iron Lion Academy"
-                    className="flex-1 px-4 py-2 bg-black border border-white/10 rounded-lg text-white"
-                  />
-                  {gymOptions.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => { setOtherGym(false); setProfile({ ...profile, homeGym: gymOptions[0] }); }}
-                      className="text-xs text-gray-400 hover:text-white"
-                    >
-                      Pick from list
-                    </button>
-                  )}
-                </div>
-              )}
+              <label htmlFor="home-gym" className="block text-sm text-gray-400 mb-1">Home gym (optional)</label>
+              <input
+                id="home-gym"
+                type="text"
+                maxLength={120}
+                value={profile.homeGym || ""}
+                onChange={(e) => setProfile({ ...profile, homeGym: e.target.value })}
+                className="w-full px-4 py-2 bg-black border border-white/10 rounded-lg text-white"
+              />
+              <p className="text-xs text-gray-400 mt-2">This label is for you. Adding a gym here won’t join an academy or turn on sharing.</p>
             </div>
             <p className="text-xs text-gray-400">
               Personal rank, reported by you. Academies record their own verified rank, shown under{" "}
-              <a href="/student/academy" className="underline text-gray-300">My Academy</a>; neither changes the other.
+              <a href="/student/academy" className="underline text-gray-300">My Academy</a>. Changing your personal rank leaves that record unchanged.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div>

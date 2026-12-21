@@ -2,7 +2,7 @@
  * Compute current streak (consecutive training days ending today or yesterday)
  * and longest streak from a list of distinct ISO date strings (YYYY-MM-DD).
  */
-export function computeStreaks(dates: string[]): { current: number; longest: number; thisMonth: number } {
+export function computeStreaks(dates: string[], todayKey = dateKey(new Date())): { current: number; longest: number; thisMonth: number } {
   if (dates.length === 0) return { current: 0, longest: 0, thisMonth: 0 };
 
   // Dedupe and sort ascending
@@ -22,8 +22,7 @@ export function computeStreaks(dates: string[]): { current: number; longest: num
   }
 
   // Current: count back from today / yesterday
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  const today = new Date(todayKey + "T00:00:00Z");
   const yesterday = new Date(today.getTime() - 86400000);
   const set = new Set(days);
   let current = 0;
@@ -34,8 +33,7 @@ export function computeStreaks(dates: string[]): { current: number; longest: num
   }
 
   // This month count
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const monthKey = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, "0")}`;
+  const monthKey = todayKey.slice(0, 7);
   const thisMonth = days.filter((d) => d.startsWith(monthKey)).length;
 
   return { current, longest, thisMonth };

@@ -120,12 +120,12 @@ function wrap({
 </body></html>`;
 }
 
-export function sendWelcomeEmail(email: string, name: string, gymName: string) {
+export function sendWelcomeEmail(email: string, name: string, gymName: string, student = false) {
   const html = wrap({
     eyebrow: "Welcome",
     headline: `Welcome to ${gymName}.`,
     body: `<p style="margin:0 0 12px 0;">Hey ${name},</p>
-           <p style="margin:0 0 12px 0;">Your account on MatFlow is ready. You can now view the class schedule, track belt progression, shop the pro shop, and check your attendance history.</p>
+           <p style="margin:0 0 12px 0;">${student ? "Your private journal is ready. Log your last class and pick one move for next time. You can train with or without a linked academy." : "Your account on MatFlow is ready. You can now view the class schedule, track belt progression and check your attendance history."}</p>
            <p style="margin:0;">See you on the mats.</p>`,
     ctaText: "Open MatFlow",
     ctaHref: "https://app.mymatflow.com",

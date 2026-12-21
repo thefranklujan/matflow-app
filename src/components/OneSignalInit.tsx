@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import type { OneSignalPlugin } from "onesignal-cordova-plugin";
 
 /**
  * Two-mode OneSignal bootstrap.
@@ -10,8 +11,8 @@ import { useEffect } from "react";
  *    the authenticated MatFlow session to the device via `login(externalId)`.
  *    We detect this mode by checking for Capacitor's bridge on `window`.
  *
- * 2. **Plain web (browser / PWA)**: inject OneSignal's web SDK, init, request
- *    permission, and link external_id. Same flow we've had since the start.
+ * 2. **Plain web (browser / PWA)**: inject OneSignal's web SDK, init and link
+ *    external_id. Only the settings button should request permission.
  *
  * External_id = session.userId so the server-side notify() helper targets
  * the right user regardless of where they're signed in.
@@ -26,10 +27,7 @@ declare global {
     __matflowOneSignalReady?: boolean;
     Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
     plugins?: {
-      OneSignal?: {
-        login: (externalId: string) => void;
-        setLanguage?: (lang: string) => void;
-      };
+      OneSignal?: OneSignalPlugin;
     };
   }
 }
@@ -40,21 +38,21 @@ async function linkSessionToOneSignal(): Promise<void> {
     if (!res.ok) return;
     const data = await res.json();
     const userId = data?.user?.userId;
-    if (!data.authenticated || !userId) return;
+    const canLink = !!(data.authenticated && userId && !data.user?.impersonatorId);
 
     // Native mode: Capacitor + OneSignal Cordova plugin at window.plugins.OneSignal
-    if (window.Capacitor?.isNativePlatform?.() && window.plugins?.OneSignal) {
-      window.plugins.OneSignal.login(userId);
-      console.log("[OneSignal] native login", userId.slice(0, 12) + "...");
+    if (window.Capacitor?.isNativePlatform?.()) {
+      if (canLink) window.plugins?.OneSignal?.login(userId);
+      else window.plugins?.OneSignal?.logout();
       return;
     }
 
     // Web mode: web SDK exposes itself via window.OneSignalDeferred queue
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(async function (OneSignal) {
-      const os = OneSignal as { login: (id: string) => Promise<void> };
-      await os.login(userId);
-      console.log("[OneSignal] web login", userId.slice(0, 12) + "...");
+      const os = OneSignal as { login: (id: string) => Promise<void>; logout: () => Promise<void> };
+      if (canLink) await os.login(userId);
+      else await os.logout();
     });
   } catch {
     // Silent — push will just target anonymously
@@ -92,7 +90,6 @@ export default function OneSignalInit() {
     window.OneSignalDeferred.push(async function (OneSignal) {
       const os = OneSignal as {
         init: (opts: Record<string, unknown>) => Promise<void>;
-        Notifications: { permission: boolean; requestPermission: () => Promise<void> };
       };
       try {
         await os.init({
@@ -103,9 +100,6 @@ export default function OneSignalInit() {
           serviceWorkerPath: "/OneSignalSDKWorker.js",
           serviceWorkerParam: { scope: "/" },
         });
-        if (!os.Notifications.permission) {
-          await os.Notifications.requestPermission();
-        }
       } catch (err) {
         console.error("[OneSignal] web init failed:", err);
       }

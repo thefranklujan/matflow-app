@@ -35,3 +35,4 @@ with Capacitor iOS and Android shells. Holds real member and billing data.
   be tested until it is given its own database (found 2026-11-08).
 - A native shell build points `server.url` in `capacitor.config.ts` at the local server; restore
   that file and `Info.plist` with `git checkout` afterwards.
+- Undo a journal entry by its ID and owning student. Two classes can share a calendar day.

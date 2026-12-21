@@ -1,37 +1,17 @@
-export const dynamic = "force-dynamic";
+import Link from "next/link";
 
-import { requireMember } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
-import TrainingLogClient from "../../student/(portal)/training/TrainingLogClient";
-
-export default async function MemberTrainingLogPage() {
-  const { memberId } = await requireMember();
-  const member = await prisma.member.findUnique({
-    where: { id: memberId },
-    select: { studentId: true },
-  });
-  if (!member?.studentId) redirect("/app");
-
-  const sessions = await prisma.trainingSession.findMany({
-    where: { studentId: member.studentId },
-    orderBy: { date: "desc" },
-    take: 200,
-  });
-
+// Membership can link to a student for academy features. That link alone
+// never grants an academy account access to a student's personal journal.
+export default function MemberTrainingLogPage() {
   return (
-    <TrainingLogClient
-      initialSessions={sessions.map((s) => ({
-        id: s.id,
-        date: s.date.toISOString(),
-        duration: s.duration,
-        sessionType: s.sessionType,
-        techniques: s.techniques,
-        partners: s.partners,
-        notes: s.notes,
-        rollsWon: s.rollsWon,
-        rollsLost: s.rollsLost,
-      }))}
-    />
+    <div className="mx-auto max-w-lg rounded-xl border border-white/10 bg-[#101112] p-6">
+      <h1 className="text-2xl font-bold text-white">Training Log</h1>
+      <p className="mt-3 text-zinc-300">
+        Your training log is private. Sign in with your student account to view or add sessions.
+      </p>
+      <Link href="/sign-in" className="mt-5 inline-block rounded-xl bg-[#dc2626] px-4 py-3 font-semibold text-white hover:bg-red-700">
+        Sign in as a student
+      </Link>
+    </div>
   );
 }
