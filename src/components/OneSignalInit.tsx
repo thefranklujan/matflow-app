@@ -62,6 +62,7 @@ async function linkSessionToOneSignal(): Promise<void> {
 export default function OneSignalInit() {
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (process.env.NEXT_PUBLIC_MATFLOW_BETA === "1") return;
     if (window.__matflowOneSignalReady) return;
     window.__matflowOneSignalReady = true;
 

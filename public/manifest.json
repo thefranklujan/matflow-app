@@ -1,11 +1,11 @@
 {
   "name": "MatFlow",
   "short_name": "MatFlow",
-  "description": "Gym management platform for martial arts academies",
+  "description": "Log jiu-jitsu sessions, plan your week and remember what to drill next.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",
-  "theme_color": "#0fe69b",
+  "theme_color": "#c4b5a0",
   "orientation": "portrait-primary",
   "scope": "/",
   "icons": [

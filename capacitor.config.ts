@@ -1,14 +1,23 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
+// The device beta can only load the dedicated preview branch. Never take an
+// arbitrary server URL from the environment into a native WebView.
+const targets = {
+  production: "https://app.mymatflow.com",
+  testflight: "https://matflow-iphone-craftedkitchens.vercel.app",
+  simulator: "https://localhost:4312",
+};
+const target = process.env.MATFLOW_IOS_TARGET ?? "production";
+if (target !== "production" && target !== "testflight" && target !== "simulator") {
+  throw new Error("Unknown MatFlow iOS target");
+}
+
 const config: CapacitorConfig = {
   appId: "com.craftedsystems.matflow",
   appName: "MatFlow",
-  // Point directly at the live Next.js deployment — the native shell is a
-  // thin wrapper around the already-working PWA, mirroring 37signals' Hotwire
-  // Native pattern. This means web pushes to main = instant app update, no
-  // App Store review needed for UI changes.
   server: {
-    url: "https://app.mymatflow.com",
+    url: targets[target],
+    errorPath: "index.html",
     cleartext: false,
     androidScheme: "https",
   },

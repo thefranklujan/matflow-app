@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { betaKey, DEVICE_COOKIE, hasDevicePass, INVITE_PATH, TESTFLIGHT_HOST } from "@/lib/testflight";
 import { studentAuthHref } from "@/lib/safe-next";
 
 // /kiosk and /api/kiosk are deliberately NOT public: the kiosk is off until
@@ -36,7 +37,36 @@ function isNativeRequest(request: NextRequest): boolean {
   return false;
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
+  const { pathname, hostname } = request.nextUrl;
+  const beta = process.env.NEXT_PUBLIC_MATFLOW_BETA === "1" || hostname === TESTFLIGHT_HOST;
+  if (beta) {
+    const key = betaKey();
+    if (!key) return new NextResponse(null, { status: 503 });
+    const health = pathname === "/api/auth/beta-ready" && request.method === "GET";
+    if (!health && pathname !== INVITE_PATH &&
+        !await hasDevicePass(request.cookies.get(DEVICE_COOKIE)?.value, key)) {
+      const denied = request.method !== "GET" || pathname.startsWith("/api/")
+        ? new NextResponse(null, { status: 401 })
+        : NextResponse.redirect(new URL(INVITE_PATH, request.url));
+      denied.headers.set("Cache-Control", "private, no-store");
+      denied.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return denied;
+    }
+  }
+  // Public assets still pass through the beta gate. No sign-in is needed for them.
+  if (!pathname.startsWith("/api/") && /\.(?:html?|css|js|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)$/i.test(pathname)) {
+    return NextResponse.next();
+  }
+  const response = routeRequest(request);
+  if (beta) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return response;
+}
+
+function routeRequest(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const native = isNativeRequest(request);
 
@@ -108,8 +138,8 @@ export function middleware(request: NextRequest) {
 }
 
 function routeAuth(request: NextRequest, pathname: string): NextResponse {
-  // Allow public paths
-  if (publicPaths.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+  // WebKit can request the app manifest before it has a student cookie.
+  if (pathname === "/manifest.json" || publicPaths.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.next();
   }
 
@@ -123,8 +153,5 @@ function routeAuth(request: NextRequest, pathname: string): NextResponse {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    "/(api|trpc)(.*)",
-  ],
+  matcher: ["/((?!_next/static/|_next/image).*)"],
 };

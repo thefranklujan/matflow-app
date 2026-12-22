@@ -31,8 +31,12 @@ with Capacitor iOS and Android shells. Holds real member and billing data.
 
 ## Lessons
 
-- The Vercel Preview scope has no environment variables, database included, so a preview cannot
-  be tested until it is given its own database (found 2026-11-08).
-- A native shell build points `server.url` in `capacitor.config.ts` at the local server; restore
-  that file and `Info.plist` with `git checkout` afterwards.
+- TestFlight uses a dedicated branch and database. Check actual row counts before using a retired
+  database. MatFlow v.2 has existing accounts despite its zero row estimates.
+- Run `MATFLOW_IOS_TARGET=simulator npx cap copy ios` for local HTTPS on port 4312. The generated
+  config can outlive a checkout. Use `ios/testflight.sh` for a checked local internal-only export.
+- Next.js middleware redirects need an absolute URL. Check the destination on the deployed preview
+  before assigning the private iPhone alias. Only the invite-gated deployment gets that alias.
+- A phone can show a form before React handles its submit. Keep client-only saves disabled until
+  hydration, and test the first tap on a cold page.
 - Undo a journal entry by its ID and owning student. Two classes can share a calendar day.

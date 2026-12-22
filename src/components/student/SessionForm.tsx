@@ -81,7 +81,7 @@ export default function SessionForm({ latest, focusMove, focusCue, busy, onSave,
 
   return (
     <form onSubmit={submit} className="rounded-2xl border border-white/10 bg-zinc-900 p-4 sm:p-6">
-      <fieldset disabled={saving} className="min-w-0 space-y-4 text-sm font-medium text-zinc-300">
+      <fieldset disabled={saving || !today} className="min-w-0 space-y-4 text-sm font-medium text-zinc-300">
         <legend className="mb-4"><h2 className="text-xl font-semibold tracking-tight text-white">Log a session</h2></legend>
         <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3 sm:grid-cols-[1.2fr_1fr_7rem]">
           <label className="col-span-2 min-w-0 sm:col-span-1">Date

@@ -86,7 +86,7 @@ describe.skipIf(!dbConfigured)("Tenant isolation", () => {
 
   it("/members/* redirects to /student instead of rendering the legacy portal", async () => {
     for (const path of ["/members", "/members/videos", "/members/leaderboard?period=year"]) {
-      const res = middleware(new NextRequest(`http://localhost${path}`, { headers: { cookie: "matflow-session=x" } }));
+      const res = await middleware(new NextRequest(`http://localhost${path}`, { headers: { cookie: "matflow-session=x" } }));
       expect(res.status).toBe(307);
       expect(new URL(res.headers.get("location")!).pathname).toBe("/student");
     }

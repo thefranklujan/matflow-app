@@ -46,9 +46,9 @@ const passes = (res: Response) => res.headers.get("x-middleware-next") === "1";
 const location = (res: Response) => new URL(res.headers.get("location")!).pathname;
 
 describe("6. Crons reach their handlers and fail closed", () => {
-  it("middleware lets Vercel Cron (no cookie) through to /api/cron/*", () => {
-    expect(passes(mw("/api/cron/trial-expiring", { headers: { authorization: "Bearer x" } }))).toBe(true);
-    expect(passes(mw("/api/cron/class-reminders"))).toBe(true);
+  it("middleware lets Vercel Cron (no cookie) through to /api/cron/*", async () => {
+    expect(passes(await mw("/api/cron/trial-expiring", { headers: { authorization: "Bearer x" } }))).toBe(true);
+    expect(passes(await mw("/api/cron/class-reminders"))).toBe(true);
   });
 
   it("an unset CRON_SECRET refuses even the literal 'Bearer undefined'", async () => {
@@ -66,9 +66,9 @@ describe("6. Crons reach their handlers and fail closed", () => {
 });
 
 describe("7. Kiosk and commerce are off", () => {
-  it("/kiosk and /api/kiosk are no longer public", () => {
-    expect(location(mw("/kiosk/some-gym"))).toBe("/sign-in");
-    expect(location(mw("/api/kiosk/some-gym"))).toBe("/sign-in");
+  it("/kiosk and /api/kiosk are no longer public", async () => {
+    expect(location(await mw("/kiosk/some-gym"))).toBe("/sign-in");
+    expect(location(await mw("/api/kiosk/some-gym"))).toBe("/sign-in");
   });
 
   it("the kiosk API and page answer 404 even for a real gym", async () => {
@@ -85,9 +85,9 @@ describe("7. Kiosk and commerce are off", () => {
     for (const s of ["products", "orders", "inventory"]) expect(slugs).not.toContain(s);
   });
 
-  it("commerce pages redirect to /app (owner and storefront)", () => {
+  it("commerce pages redirect to /app (owner and storefront)", async () => {
     for (const p of ["/app/products", "/app/products/abc/edit", "/app/orders", "/app/inventory", "/products", "/products/gi", "/cart", "/checkout", "/categories/gear"]) {
-      const res = mw(p, { cookie: true });
+      const res = await mw(p, { cookie: true });
       expect(res.status, p).toBe(307);
       expect(location(res), p).toBe("/app");
     }
@@ -103,34 +103,34 @@ describe("9. Rate limits and password length", () => {
   beforeEach(() => jar.clear());
   afterAll(cleanupFixtures);
 
-  it("POSTs to /api/auth/* are limited per client and answer 429 with Retry-After", () => {
+  it("POSTs to /api/auth/* are limited per client and answer 429 with Retry-After", async () => {
     const ip = "203.0.113.7";
     let last: Response | null = null;
-    for (let i = 0; i < 40; i++) last = mw("/api/auth/login", { method: "POST", ip });
+    for (let i = 0; i < 40; i++) last = await mw("/api/auth/login", { method: "POST", ip });
     expect(last!.status).toBe(429);
     expect(Number(last!.headers.get("retry-after"))).toBeGreaterThan(0);
     // Another client is unaffected.
-    expect(passes(mw("/api/auth/login", { method: "POST", ip: "203.0.113.8" }))).toBe(true);
+    expect(passes(await mw("/api/auth/login", { method: "POST", ip: "203.0.113.8" }))).toBe(true);
   });
 
-  it("forgot-password has a tighter limit", () => {
+  it("forgot-password has a tighter limit", async () => {
     const ip = "203.0.113.9";
-    const statuses = Array.from({ length: 8 }, () => mw("/api/auth/forgot-password", { method: "POST", ip }).status);
+    const statuses = await Promise.all(Array.from({ length: 8 }, async () => (await mw("/api/auth/forgot-password", { method: "POST", ip })).status));
     expect(statuses).toContain(429);
   });
 
-  it("/api/leads and /api/dropin/* are limited too", () => {
+  it("/api/leads and /api/dropin/* are limited too", async () => {
     for (const path of ["/api/leads", "/api/dropin/some-gym"]) {
       const ip = `198.51.100.${path.length}`;
       let last: Response | null = null;
-      for (let i = 0; i < 40; i++) last = mw(path, { method: "POST", ip });
+      for (let i = 0; i < 40; i++) last = await mw(path, { method: "POST", ip });
       expect(last!.status, path).toBe(429);
     }
   });
 
-  it("GETs are not limited", () => {
+  it("GETs are not limited", async () => {
     const ip = "203.0.113.20";
-    for (let i = 0; i < 60; i++) expect(mw("/api/auth/session", { ip }).status).not.toBe(429);
+    for (let i = 0; i < 60; i++) expect((await mw("/api/auth/session", { ip })).status).not.toBe(429);
   });
 
   it("all four password checks require at least 10 characters", async () => {

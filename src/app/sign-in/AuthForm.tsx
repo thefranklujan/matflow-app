@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { MIN_PASSWORD } from "@/lib/owner-registration";
@@ -20,6 +20,8 @@ export default function AuthForm({ mode, next, native }: Props) {
   const prefix = signup ? "student" : "signin";
   const errorId = signup ? "student-signup-error" : "signin-error";
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -146,7 +148,7 @@ export default function AuthForm({ mode, next, native }: Props) {
           </div>
           <button
             type="submit"
-            disabled={loading}
+            disabled={!ready || loading}
             className="min-h-14 w-full rounded-xl bg-[#dc2626] px-4 font-bold text-white transition hover:bg-red-700 disabled:opacity-60"
           >
             {signup

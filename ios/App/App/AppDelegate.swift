@@ -7,7 +7,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, OSNotificationClickListen
 
     var window: UIWindow?
 
+    // A TestFlight install may replace the live app on the same phone.
+    // Do not link a test identity to the live notification service.
+    private let usesLiveServer: Bool = {
+        guard let url = Bundle.main.url(forResource: "capacitor.config", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let server = config["server"] as? [String: Any] else { return false }
+        return server["url"] as? String == "https://app.mymatflow.com"
+    }()
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        guard usesLiveServer else { return true }
         #if DEBUG
         OneSignal.Debug.setLogLevel(.LL_VERBOSE)
         #endif
@@ -27,7 +38,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, OSNotificationClickListen
         // Prefer launchURL (set by server push `url` field) — it's an absolute
         // https URL pointing at app.mymatflow.com. Load it into the Capacitor
         // webview so the user stays inside the app.
-        if let launchURL = event.result.url, let url = URL(string: launchURL),
+        if usesLiveServer, let launchURL = event.result.url, let url = URL(string: launchURL),
            url.scheme?.lowercased() == "https", url.host?.lowercased() == "app.mymatflow.com",
            url.user == nil, url.password == nil, url.port == nil || url.port == 443,
            let vc = window?.rootViewController as? CAPBridgeViewController {
