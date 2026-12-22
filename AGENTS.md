@@ -37,4 +37,6 @@ with Capacitor iOS and Android shells. Holds real member and billing data.
   config can outlive a checkout. Use `ios/testflight.sh` for a checked local internal-only export.
 - Next.js middleware redirects need an absolute URL. Check the destination on the deployed preview
   before assigning the private iPhone alias. Only the invite-gated deployment gets that alias.
+- A phone can show a form before React handles its submit. Keep client-only saves disabled until
+  hydration, and test the first tap on a cold page.
 - Undo a journal entry by its ID and owning student. Two classes can share a calendar day.

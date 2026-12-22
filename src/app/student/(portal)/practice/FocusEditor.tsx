@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Crosshair, LockKeyhole, Plus } from "lucide-react";
@@ -14,14 +14,20 @@ export default function FocusEditor({ initial }: { initial: Focus | null }) {
   const [saved, setSaved] = useState(initial);
   const [cleared, setCleared] = useState<Focus | null>(null);
   const [editing, setEditing] = useState(!initial);
-  const [busy, setBusy] = useState(false);
+  // On a cold phone the form can be painted before its submit handler exists.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const [saving, setSaving] = useState(false);
+  const [refreshing, startTransition] = useTransition();
+  const busy = !ready || saving || refreshing;
   const [errors, setErrors] = useState<FocusErrors>({});
   const [failure, setFailure] = useState("");
   const move = useRef<HTMLInputElement>(null);
   const cue = useRef<HTMLTextAreaElement>(null);
 
   async function save(focus: Focus | null) {
-    setBusy(true);
+    if (busy) return;
+    setSaving(true);
     setFailure("");
     setErrors({});
     try {
@@ -30,14 +36,17 @@ export default function FocusEditor({ initial }: { initial: Focus | null }) {
       } : { method: "DELETE" });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setCleared(focus ? null : saved);
-      setSaved(data.focus);
-      setEditing(!focus);
-      router.refresh();
+      // Reveal Log training only once navigation has the new focus.
+      startTransition(() => {
+        setCleared(focus ? null : saved);
+        setSaved(data.focus);
+        setEditing(!focus);
+        router.refresh();
+      });
     } catch {
       setFailure("Couldn’t update your focus. Please try again.");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -63,7 +72,7 @@ export default function FocusEditor({ initial }: { initial: Focus | null }) {
         </div>}
       </div>
       {editing ? (
-        <form onSubmit={submit}>
+        <form method="post" onSubmit={submit}>
           <h2 className="mt-4 text-2xl font-bold tracking-tight text-white">{saved ? "Change your focus" : "Pick one move for next class."}</h2>
           <p className="mt-2 text-sm text-zinc-300">You’ll see it when you log training. Changing it keeps past sessions intact.</p>
           <fieldset disabled={busy} className="mt-6 space-y-5">
@@ -80,7 +89,7 @@ export default function FocusEditor({ initial }: { initial: Focus | null }) {
               {errors.cue && <p role="alert" id="cue-error" className="text-sm text-red-300">{errors.cue}</p>}
             </div>
             <div className="flex gap-4">
-              <button className={primary + " flex-1"}>{busy ? "Saving…" : "Save focus"}</button>
+              <button className={primary + " flex-1"}>{saving || refreshing ? "Saving…" : "Save focus"}</button>
               {saved && <button type="button" onClick={() => { setErrors({}); setFailure(""); setEditing(false); }}>Cancel</button>}
             </div>
           </fieldset>
