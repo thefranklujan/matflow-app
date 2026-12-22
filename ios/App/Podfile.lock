@@ -1,9 +1,9 @@
 PODS:
-  - Capacitor (8.3.1):
+  - Capacitor (8.5.3):
     - CapacitorCordova
   - CapacitorApp (8.1.0):
     - Capacitor
-  - CapacitorCordova (8.3.1)
+  - CapacitorCordova (8.5.3)
   - CapacitorGeolocation (8.2.0):
     - Capacitor
     - IONGeolocationLib (= 2.1.0)
@@ -15,7 +15,7 @@ PODS:
     - Capacitor
   - CapacitorStatusBar (8.0.2):
     - Capacitor
-  - CordovaPluginsStatic (7.6.2):
+  - CordovaPluginsStatic (7.6.8):
     - CapacitorCordova
     - OneSignalXCFramework (= 5.5.0)
   - IONGeolocationLib (2.1.0)
@@ -103,18 +103,18 @@ EXTERNAL SOURCES:
     :path: "../capacitor-cordova-ios-plugins"
 
 SPEC CHECKSUMS:
-  Capacitor: 46dbaa89c1d1cd121b9fc2dc839c1f39cc49e326
+  Capacitor: 2f67eaeb8ed79909cd35b5e7439a5c2a9ca58e0f
   CapacitorApp: 449ffe26375e96f8aaaee625ac6e01e5c57c8650
-  CapacitorCordova: 9010447fe25e869705fcf525e5f490facde87608
+  CapacitorCordova: 0b7326439c7a09fc5d20eced5e0dab986327a493
   CapacitorGeolocation: b36f6287bfc9f2eefa04dc900496f2c8ae666136
   CapacitorPreferences: cca2021f386efb75947c850334447d9ff22b14f1
   CapacitorPushNotifications: e4437b4ec1b2070685bf032c210f346432214c5f
   CapacitorSplashScreen: 4b46c72298db552b3c57ce021ef028b6dc7f1fa7
   CapacitorStatusBar: 01d5763b4ed720de5ce2edbc938de6a98f4c8f32
-  CordovaPluginsStatic: 6a69d73d17a167420da444887ff04694e93e160d
+  CordovaPluginsStatic: e8e461f602e4244bc2f14c8502f1e34b3b5fbf69
   IONGeolocationLib: 6a7b6f76063fb1b01cfb14fae7d0f526e3c9b271
   OneSignalXCFramework: 943852e7d70d719f73e9669d48620aeec1b93022
 
 PODFILE CHECKSUM: 9b7453a3b71d1d247b80c30e79150b2cd9712d79
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0

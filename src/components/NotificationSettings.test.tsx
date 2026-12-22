@@ -7,6 +7,7 @@ import OneSignalInit from "./OneSignalInit";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   delete window.__matflowOneSignalReady;
 });
 
@@ -61,4 +62,16 @@ it("does not start a web subscription when permission is denied", async () => {
   await screen.findByText(/allow matflow notifications/i);
   expect(requestPermission).toHaveBeenCalledOnce();
   expect(optIn).not.toHaveBeenCalled();
+});
+
+it("does not initialize push or request permissions in the private beta", () => {
+  vi.stubEnv("NEXT_PUBLIC_MATFLOW_BETA", "1");
+  vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(<><OneSignalInit /><NotificationSettings /></>);
+  expect(screen.getByText(/notifications are off for this beta/i)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(window.__matflowOneSignalReady).toBeUndefined();
 });

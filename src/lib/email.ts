@@ -18,6 +18,7 @@ async function send(
   html: string,
   opts: { bccFrank?: boolean; text?: string; replyTo?: string; headers?: Record<string, string> } = {}
 ): Promise<SendResult> {
+  if (process.env.NEXT_PUBLIC_MATFLOW_BETA === "1") return { ok: false, skipped: true };
   if (!resend) {
     // In dev this is expected; in prod it means Vercel is missing the env var
     // and EVERY transactional email is silently dropping (incl. password reset).

@@ -25,7 +25,7 @@ export interface PushOptions {
 }
 
 function isConfigured() {
-  return Boolean(APP_ID && REST_KEY);
+  return process.env.NEXT_PUBLIC_MATFLOW_BETA !== "1" && Boolean(APP_ID && REST_KEY);
 }
 
 /**

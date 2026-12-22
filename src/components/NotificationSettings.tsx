@@ -63,6 +63,7 @@ export default function NotificationSettings() {
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_MATFLOW_BETA === "1") return;
     let active = true;
 
     async function refresh() {
@@ -177,6 +178,10 @@ export default function NotificationSettings() {
     } finally {
       setTesting(false);
     }
+  }
+
+  if (process.env.NEXT_PUBLIC_MATFLOW_BETA === "1") {
+    return <p className="text-sm text-gray-400">Push notifications are off for this beta.</p>;
   }
 
   const canEnable = permission === "default" || permission === "granted";

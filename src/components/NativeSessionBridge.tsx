@@ -3,7 +3,13 @@
 import { useEffect } from "react";
 import { nativeDestination } from "@/lib/safe-next";
 
-const STORAGE_KEY = "matflow_session_token";
+// The App Store and TestFlight builds have the same iOS preferences container.
+// Leave existing production sign-ins in place when the beta replaces the app.
+export function nativeSessionKey(origin: string) {
+  return origin === "https://app.mymatflow.com"
+    ? "matflow_session_token"
+    : `matflow_session_token:${origin}`;
+}
 const ENTRY_PATHS = ["/", "/sign-in", "/student/sign-up", "/sign-up", "/forgot-password"];
 
 declare global {
@@ -24,6 +30,7 @@ export default function NativeSessionBridge() {
   useEffect(() => {
     if (!window.Capacitor?.isNativePlatform?.()) return;
 
+    const key = nativeSessionKey(window.location.origin);
     let active = true;
     let signingOut = false;
     let pending: AbortController | undefined;
@@ -34,7 +41,7 @@ export default function NativeSessionBridge() {
       if (!response.ok) return;
       const { token } = await response.json();
       if (!signal.aborted && typeof token === "string" && token.length >= 10) {
-        await Preferences.set({ key: STORAGE_KEY, value: token });
+        await Preferences.set({ key, value: token });
       }
     }
 
@@ -56,7 +63,7 @@ export default function NativeSessionBridge() {
         }
 
         const { Preferences } = await import("@capacitor/preferences");
-        const { value: token } = await Preferences.get({ key: STORAGE_KEY });
+        const { value: token } = await Preferences.get({ key });
         if (!token || signal.aborted) return;
         const restored = await fetch("/api/auth/restore", {
           method: "POST",
@@ -69,7 +76,7 @@ export default function NativeSessionBridge() {
         if (!restored.ok) {
           // A connection problem or rate limit should not sign out a valid student.
           if ([400, 401, 403].includes(restored.status)) {
-            await Preferences.remove({ key: STORAGE_KEY });
+            await Preferences.remove({ key });
           }
           return;
         }
@@ -93,7 +100,7 @@ export default function NativeSessionBridge() {
       try {
         // An earlier account must not reappear if saving this one fails.
         const { Preferences } = await import("@capacitor/preferences");
-        await Preferences.remove({ key: STORAGE_KEY });
+        await Preferences.remove({ key });
         await stash(controller.signal);
       } finally {
         if (pending === controller) pending = undefined;
@@ -104,7 +111,8 @@ export default function NativeSessionBridge() {
       signingOut = true;
       pending?.abort();
       const { Preferences } = await import("@capacitor/preferences");
-      await Preferences.remove({ key: STORAGE_KEY });
+      await Preferences.remove({ key });
+      if (process.env.NEXT_PUBLIC_MATFLOW_BETA === "1") return;
       try { window.plugins?.OneSignal?.logout(); } catch { /* Push may be unavailable. */ }
     };
 

@@ -61,7 +61,7 @@ export default function RootLayout({
         <OneSignalInit />
         <NativeSessionBridge />
         <NativeCookieMarker />
-        <NotificationBadgeSync />
+        {process.env.NEXT_PUBLIC_MATFLOW_BETA !== "1" && <NotificationBadgeSync />}
         <Toaster
           theme="dark"
           position="top-right"
