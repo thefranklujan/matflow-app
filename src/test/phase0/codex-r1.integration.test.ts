@@ -200,7 +200,7 @@ describe.skipIf(!dbConfigured)("Codex round 1, finding 4: students can still sig
 
     // The student portal page renders the signing form, and old links land on it.
     expect(StudentWaiverPage().type).toBe(WaiverSignForm);
-    const res = middleware(new NextRequest("http://localhost/members/waiver", { headers: { cookie: "matflow-session=x" } }));
+    const res = await middleware(new NextRequest("http://localhost/members/waiver", { headers: { cookie: "matflow-session=x" } }));
     expect(new URL(res.headers.get("location")!).pathname).toBe("/student/waiver");
   });
 });

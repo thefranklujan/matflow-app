@@ -17,8 +17,8 @@ export async function GET() {
     // Check the columns needed for signup, private training plans and logging
     // without reading any student records, even in a populated database.
     await prisma.$queryRaw`
-      SELECT s."focusMove", s."sharingOptInAt", p."date", t."requestId"
-      FROM "Student" s, "StudentTrainingPlan" p, "TrainingSession" t
+      SELECT s."focusMove", s."sharingOptInAt", p."date", t."requestId", i.claimed_at
+      FROM "Student" s, "StudentTrainingPlan" p, "TrainingSession" t, "TestFlightInvite" i
       LIMIT 0
     `;
     return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });

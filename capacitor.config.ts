@@ -4,7 +4,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // arbitrary server URL from the environment into a native WebView.
 const targets = {
   production: "https://app.mymatflow.com",
-  testflight: "https://matflow-app-git-codex-matflow-testflight-craftedkitchens.vercel.app",
+  testflight: "https://matflow-iphone-craftedkitchens.vercel.app",
   simulator: "https://localhost:4312",
 };
 const target = process.env.MATFLOW_IOS_TARGET ?? "production";
