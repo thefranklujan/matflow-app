@@ -108,8 +108,8 @@ export function middleware(request: NextRequest) {
 }
 
 function routeAuth(request: NextRequest, pathname: string): NextResponse {
-  // Allow public paths
-  if (publicPaths.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+  // WebKit can request the app manifest before it has a student cookie.
+  if (pathname === "/manifest.json" || publicPaths.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.next();
   }
 

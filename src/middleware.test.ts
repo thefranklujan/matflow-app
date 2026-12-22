@@ -27,3 +27,12 @@ describe("student registration in the native shell", () => {
     }
   });
 });
+
+it("serves the public app manifest before sign-in without opening other JSON paths", () => {
+  const origin = "https://app.example.com";
+  const request = (path: string) => middleware(new NextRequest(origin + path, {
+    headers: { "User-Agent": "MatFlowNative" },
+  }));
+  expect(request("/manifest.json").headers.get("x-middleware-next")).toBe("1");
+  expect(request("/student/private.json").headers.get("location")).toBe(origin + "/sign-in");
+});
