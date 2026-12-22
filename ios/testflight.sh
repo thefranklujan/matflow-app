@@ -21,9 +21,10 @@ for path in /api/auth/beta-ready /api/auth/testflight /student/sign-up /api/auth
     /student/sign-up) expected=307 ;;
     /api/auth/session) expected=401 ;;
   esac
-  status=$(curl --silent --show-error --max-time 25 --output /dev/null --write-out '%{http_code}' \
+  result=$(curl --silent --show-error --max-time 25 --output /dev/null --write-out '%{http_code} %{redirect_url}' \
     -A 'MatFlowNative' "$origin$path")
-  if [[ "$status" != "$expected" ]]; then
+  status=${result%% *}
+  if [[ "$status" != "$expected" || ( "$status" == 307 && "${result#* }" != "$origin/api/auth/testflight" ) ]]; then
     echo "Beta unavailable on a new phone ($path returned HTTP $status). Stopping before signing." >&2
     exit 1
   fi

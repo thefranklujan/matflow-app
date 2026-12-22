@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 it("serves only the invitation and health check on first launch", async () => {
-  expect((await middleware(request("/"))).headers.get("location")).toBe(INVITE_PATH);
+  expect((await middleware(request("/"))).headers.get("location")).toBe(origin + INVITE_PATH);
   expect((await middleware(request("/student/sign-up"))).status).toBe(307);
   expect((await middleware(request("/api/auth/session"))).status).toBe(401);
   expect((await middleware(request("/api/auth/student-signup", "", "POST"))).status).toBe(401);

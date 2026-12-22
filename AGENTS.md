@@ -35,4 +35,6 @@ with Capacitor iOS and Android shells. Holds real member and billing data.
   database. MatFlow v.2 has existing accounts despite its zero row estimates.
 - Run `MATFLOW_IOS_TARGET=simulator npx cap copy ios` for local HTTPS on port 4312. The generated
   config can outlive a checkout. Use `ios/testflight.sh` for a checked local internal-only export.
+- Next.js middleware redirects need an absolute URL. Check the destination on the deployed preview
+  before assigning the private iPhone alias. Only the invite-gated deployment gets that alias.
 - Undo a journal entry by its ID and owning student. Two classes can share a calendar day.

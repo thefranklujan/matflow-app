@@ -48,7 +48,7 @@ export async function middleware(request: NextRequest) {
         !await hasDevicePass(request.cookies.get(DEVICE_COOKIE)?.value, key)) {
       const denied = request.method !== "GET" || pathname.startsWith("/api/")
         ? new NextResponse(null, { status: 401 })
-        : new NextResponse(null, { status: 307, headers: { Location: INVITE_PATH } });
+        : NextResponse.redirect(new URL(INVITE_PATH, request.url));
       denied.headers.set("Cache-Control", "private, no-store");
       denied.headers.set("X-Robots-Tag", "noindex, nofollow");
       return denied;
