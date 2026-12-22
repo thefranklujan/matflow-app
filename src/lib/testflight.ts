@@ -1,4 +1,5 @@
-import { jwtVerify, SignJWT } from "jose";
+import { jwtVerify } from "jose/jwt/verify";
+import { SignJWT } from "jose/jwt/sign";
 
 export const INVITE_PATH = "/api/auth/testflight";
 export const DEVICE_COOKIE = "__Host-matflow-testflight";
